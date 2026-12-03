@@ -25,6 +25,8 @@
   HE.sd = n => new Date(n * 864e5).toISOString().slice(0, 10);
   HE.geserPer = (per, n) => { const p = per.split('-').map(Number); const t = p[0] * 12 + p[1] - 1 + n; return Math.floor(t / 12) + '-' + String(t % 12 + 1).padStart(2, '0'); };
   HE.rentang = per => { const pv = HE.geserPer(per, -1); const [y, m] = per.split('-').map(Number); return { mulai: pv + '-26', akhir: per + '-25', pAkhir: per + '-' + new Date(Date.UTC(y, m, 0)).getUTCDate() }; };
+  HE.sat = k => (k && k.satuan) || 'Unit';
+  HE.qty = k => k.kuantiti + ' ' + HE.sat(k);
   HE.inisial = n => String(n || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
   const STAT = {
     'Aktif': 'aktif', 'Peringatan': 'peringatan', 'Kritis': 'kritis', 'Lewat Tempo': 'lewat', 'Menunggu Validasi': 'menunggu',
