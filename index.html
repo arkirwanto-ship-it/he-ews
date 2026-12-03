@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>HE-EWS — Monitoring Sewa Alat Berat</title>
+  <meta name="description" content="Monitoring & Early Warning sewa alat berat: antrean H-5, resume biaya cut-off 25, tagihan vendor.">
+  <meta name="theme-color" content="#0A3BC4">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="HE-EWS">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="preconnect" href="https://script.google.com">
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+  <!-- Ikon disubset (icon_names) → unduhan font jauh lebih kecil -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..24,400,0,0&icon_names=add,analytics,archive,arrow_back,attach_file,bar_chart,calendar_month,campaign,cancel,chat,check,chevron_left,chevron_right,close,contacts,delete,description,download,edit,expand_more,fact_check,grid_view,help,history,home,inbox,info,install_mobile,location_on,lock,login,logout,mail,menu,more_horiz,notification_important,open_in_new,payments,person_add,picture_as_pdf,precision_manufacturing,receipt_long,refresh,schedule,search,send,settings,stop_circle,sync,table_view,update,upload_file,verified_user,warning&display=block">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Kerangka awal (tampil < 100 ms sebelum JS jalan) -->
+    <div class="login"><div class="card"><div class="sk" style="height:28px;width:60%"></div><div class="sk" style="height:16px;margin-top:12px"></div><div class="sk" style="height:44px;margin-top:20px"></div></div></div>
+  </div>
+  <div id="toast-host"></div>
+  <noscript>Aktifkan JavaScript untuk memakai HE-EWS.</noscript>
+
+  <script src="./js/config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+  <script src="./js/app.js" defer></script>
+  <script src="./js/views.js" defer></script>
+  <script src="./js/ekspor.js" defer></script>
+  <script>
+    // Mulai aplikasi setelah semua skrip defer termuat
+    document.addEventListener('DOMContentLoaded', function () { window.HE && HE.mulai(); });
+  </script>
+</body>
+</html>
