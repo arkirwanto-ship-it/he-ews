@@ -73,6 +73,10 @@ a{color:var(--brand)}
 .kpi .ic{width:40px;height:40px;border-radius:999px;background:var(--bg);color:var(--brand);display:grid;place-items:center;flex-shrink:0}
 .kpi .ic.red{background:var(--err-c);color:var(--err)}
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.bar-p{height:8px;border-radius:99px;background:var(--bg);overflow:hidden}.bar-p i{display:block;height:100%;background:var(--brand);border-radius:99px}
+/* KPI 5 kartu (Revisi 1.1): 5 kolom di layar lebar; di bawahnya 2 kolom + kartu nilai kontrak selebar baris */
+.kpi5{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media (max-width:1499px){.kpi5{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi5 .wide{grid-column:1/-1}}
 .chart{position:relative;height:256px}.chart.s{height:176px}.chart.m{height:224px}
 
 /* ---------- Badge / pill ---------- */

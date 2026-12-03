@@ -150,16 +150,18 @@
     const res = HE.resume(S.periode);
     const real = res ? res.total.realisasi : null, lalu = trenTotal(HE.geserPer(S.periode, -1));
     const delta = real != null && lalu ? (real - lalu) / lalu * 100 : null;
+    const nk = nilaiKontrak(aktif);
     const u = b.user;
     const kpi = (lbl, val, icn, bawah, red) => '<article class="card kpi"><div class="t"><div><p class="lbl">' + lbl + '</p><p class="val num" style="' + (red ? 'color:var(--err)' : '') + '">' + val + '</p></div>' +
       '<div class="ic ' + (red ? 'red' : '') + '">' + ic(icn) + '</div></div><div class="row">' + bawah + '</div></article>';
     const html =
-      '<section class="g4" data-tour="kpi" aria-label="Ringkasan Metrik Utama">' +
+      '<section class="g4 kpi5" data-tour="kpi" aria-label="Ringkasan Metrik Utama">' +
       kpi('Total Unit Aktif', unit + ' Unit', 'precision_manufacturing', '<span class="b b-n">' + [...new Set(aktif.map(k => k.jenis_alat))].length + ' jenis alat</span>' + (nonUnit ? '<span class="muted sm">+ ' + nonUnit + ' baris set/m²/lot</span>' : '')) +
       kpi('Kontrak Aktif', noAktif.length + ' Kontrak', 'description', '<span class="b b-aktif">' + [...new Set(aktif.map(k => k.lokasi_proyek))].length + ' Lokasi</span><span class="muted sm">' + [...new Set(aktif.map(k => k.vendor))].length + ' vendor</span>') +
       kpi('Unit dalam H-5 / Kritis', antre.filter(k => k.status_ews !== 'Menunggu Validasi' && isUnit(k)).reduce((a, k) => a + k.kuantiti, 0) + ' Unit', 'warning', '<span class="b b-kritis">' + kr + ' Kritis/Lewat</span><span class="b b-peringatan">' + pr + ' Peringatan</span>', true) +
       kpi('Realisasi Cut-off ' + HE.per(S.periode), real == null ? '<span class="sk" style="display:inline-block;width:120px;height:28px"></span>' : HE.rpS(real), 'payments',
         (delta == null ? '<span class="muted sm">' + (res && !res.final ? 'Belum final' : '') + '</span>' : '<span class="b ' + (delta > 0 ? 'b-peringatan' : 'b-ok') + ' num">' + (delta > 0 ? '+' : '') + delta.toFixed(1).replace('.', ',') + '%</span><span class="muted sm">vs ' + HE.per(HE.geserPer(S.periode, -1)) + ' (' + HE.rpS(lalu) + ')</span>')) +
+      kartuNilai(nk) +
       '</section>' +
       '<section class="card" data-tour="h5" aria-label="Antrean Peringatan Dini H-5"><div class="ch"><div><div class="row"><h2>Antrean Peringatan Dini H-5</h2>' +
       (antre.length ? '<span class="b b-kritis num">' + antre.filter(k => k.status_ews !== 'Menunggu Validasi').length + ' Perlu Keputusan</span>' : '') + '</div>' +
@@ -180,6 +182,38 @@
       }
     };
   };
+  /**
+   * Nilai kontrak berjalan (Revisi 1.1): per baris = sewa sepanjang periode kontrak (basis prorata baris)
+   * + mobilisasi + demobilisasi. "Terpakai" = akrual s.d. hari ini; kontrak lewat tempo tetap bertambah
+   * sehingga persentase bisa > 100% (sinyal untuk Cost Control).
+   */
+  function nilaiKontrak(rows) {
+    const t = HE.dn(S.boot.today);
+    let nilai = 0, pakai = 0, lewat = 0, md = 0;
+    rows.forEach(k => {
+      const mob = +k.biaya_mobilisasi || 0, demob = +k.biaya_demobilisasi || 0;
+      const v = HE.estimasi(k, k.periode_mulai, k.periode_selesai, k.kuantiti, k.harga_sewa_bulan) + mob + demob;
+      // akhir efektif sama dengan server: off-hire > selesai; terbuka & lewat tempo → terus dihitung s.d. hari ini
+      const end = k.tanggal_offhire ? HE.dn(k.tanggal_offhire) : (k.penutupan !== 'Diperpanjang' && HE.dn(k.periode_selesai) < t ? t : HE.dn(k.periode_selesai));
+      const sampai = Math.min(t, end);
+      let p = sampai >= HE.dn(k.periode_mulai) ? HE.estimasi(k, k.periode_mulai, HE.sd(sampai), k.kuantiti, k.harga_sewa_bulan) : 0;
+      if (HE.dn(k.periode_mulai) <= t) p += mob;
+      if (end <= t && (k.tanggal_offhire || k.penutupan === 'Diperpanjang')) p += demob;
+      if (k.status_ews === 'Lewat Tempo') lewat += Math.max(0, p - v);
+      nilai += v; pakai += p; md += mob + demob;
+    });
+    return { nilai, pakai, sisa: nilai - pakai, pct: nilai ? pakai / nilai * 100 : 0, lewat, md, n: rows.length };
+  }
+  function kartuNilai(nk) {
+    const pct = Math.round(nk.pct), lebih = nk.pct > 100;
+    return '<article class="card kpi wide" title="' + esc(HE.rp(nk.nilai)) + '"><div class="t"><div><p class="lbl">Nilai Kontrak Berjalan</p><p class="val num">' + HE.rpS(nk.nilai) + '</p></div>' +
+      '<div class="ic">' + ic('description') + '</div></div>' +
+      '<div style="display:grid;gap:6px"><div class="bar-p" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100" aria-label="Nilai kontrak terpakai"><i style="width:' + Math.min(100, pct) + '%;' + (lebih ? 'background:var(--err)' : '') + '"></i></div>' +
+      '<div class="row sm" style="justify-content:space-between"><span><b class="num" style="' + (lebih ? 'color:var(--err)' : '') + '">' + pct + '%</b> terpakai · <span class="num">' + HE.rpS(nk.pakai) + '</span></span>' +
+      '<span class="muted">Sisa <b class="num" style="color:var(--text)">' + HE.rpS(Math.max(0, nk.sisa)) + '</b></span></div>' +
+      '<div class="muted sm">' + nk.n + ' baris aktif per ' + HE.tgl(S.boot.today) + (nk.md ? ' · termasuk mob/demob ' + HE.rpS(nk.md) : '') +
+      (nk.lewat ? ' · <span style="color:var(--err)">lewat tempo +' + HE.rpS(nk.lewat) + ' di luar nilai kontrak</span>' : '') + '</div></div></article>';
+  }
   function grafikDashboard(res) {
     const tren = S.boot.tren || [], lok = [...new Set(tren.flatMap(t => Object.keys(t.lokasi)))].sort();
     const pal = ['#0037B0', '#2563EB', '#4D5B94', '#93B4FB', '#0EA5E9', '#1D2C63', '#60A5FA', '#7C3AED'];

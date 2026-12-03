@@ -1,6 +1,6 @@
 /* HE-EWS Service Worker — app shell instan + aman untuk data API.
  * Naikkan VERSI setiap rilis frontend agar pengguna mendapat versi baru. */
-const VERSI = 'heews-v1.1.0';
+const VERSI = 'heews-v1.1.1';
 const SHELL = ['./', './index.html', './css/style.css', './js/config.js', './js/app.js', './js/views.js', './js/ekspor.js',
   './manifest.json', './icons/icon-192.png', './icons/icon-512.png'];
 const CDN = /^https:\/\/(cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
