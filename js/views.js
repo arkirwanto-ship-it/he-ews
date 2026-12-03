@@ -681,7 +681,7 @@
     const res = HE.resume(S.periode);
     if (!res) return { title: 'Resume Biaya Cut-off 25', acts: HE.pilihPeriode(), html: '<section class="card"><div class="sk" style="height:24px;width:40%"></div><div class="sk" style="height:220px;margin-top:16px"></div></section>' };
     const f = S.ui.resF = S.ui.resF || { lok: '', jenis: '', q: '' };
-    const rows = res.rows.filter(r => (!f.lok || r.lokasi_proyek === f.lok) && (!f.jenis || r.jenis_alat === f.jenis) && cocok(r, f.q, ['nomor_kontrak', 'nama_alat', 'id_sistem', 'vendor']));
+    const rows = res.rows.filter(r => (!f.lok || r.lokasi_proyek === f.lok) && (!f.jenis || r.jenis_alat === f.jenis) && cocok(r, f.q, ['nomor_kontrak', 'nama_alat', 'id_sistem', 'vendor', 'jenis_alat']));
     const tot = rows.reduce((a, r) => ({ r: a.r + (+r.biaya_realisasi || 0), p: a.p + (+r.biaya_prognosa || 0) }), { r: 0, p: 0 });
     const byL = {};
     rows.forEach(r => { (byL[r.lokasi_proyek] = byL[r.lokasi_proyek] || []).push(r); });
@@ -689,8 +689,8 @@
     Object.keys(byL).sort().forEach(l => {
       const g = byL[l], st = g.reduce((a, r) => ({ r: a.r + (+r.biaya_realisasi || 0), p: a.p + (+r.biaya_prognosa || 0) }), { r: 0, p: 0 });
       body += '<tr class="grp"><td colspan="7">' + ic('location_on', 's18') + ' ' + esc(l) + '</td></tr>' +
-        g.sort((a, b) => String(a.nomor_kontrak).localeCompare(b.nomor_kontrak)).map(r => '<tr><td><span class="mono">' + esc(r.id_sistem) + '</span><div class="sm muted mono">' + esc(r.nomor_kontrak) + '</div></td><td>' + esc(r.nama_alat) +
-          (r.jenis_baris === 'Penyesuaian' ? ' <span class="b b-menunggu">Penyesuaian ' + esc(r.periode_acuan) + '</span>' : '') + '<div class="sm muted">' + esc(r.jenis_alat) + '</div></td><td class="r num">' + r.kuantiti + ' <span class="sm muted">' + esc(r.satuan || '') + '</span></td><td class="r num">' + r.hari_realisasi +
+        g.sort((a, b) => String(a.nomor_kontrak).localeCompare(b.nomor_kontrak)).map(r => '<tr><td><span class="mono">' + esc(r.id_sistem) + '</span><div class="sm"><b>' + esc(r.vendor || '-') + '</b></div><div class="sm muted mono">' + esc(r.nomor_kontrak) + '</div></td><td>' + esc(r.nama_alat) +
+          (r.jenis_baris === 'Penyesuaian' ? ' <span class="b b-menunggu">Penyesuaian ' + esc(r.periode_acuan) + '</span>' : '') + '<div class="sm muted">' + esc(r.jenis_alat) + '</div></td><td class="r num">' + r.kuantiti + ' <span class="sm muted">' + esc(r.satuan || '') + '</span>' + (+r.harga_sewa_bulan ? '<div class="sm muted">@ ' + HE.rpS(r.harga_sewa_bulan) + '/bln</div>' : '') + '</td><td class="r num">' + r.hari_realisasi +
           '</td><td class="r num">' + HE.rp(r.biaya_realisasi) + (+r.mobdemob_realisasi ? '<div class="sm muted">termasuk mob/demob ' + HE.rpS(r.mobdemob_realisasi) + '</div>' : '') + '</td><td class="r num">' + r.hari_prognosa + '</td><td class="r num">' + HE.rp(r.biaya_prognosa) + (+r.mobdemob_prognosa ? '<div class="sm muted">termasuk mob/demob ' + HE.rpS(r.mobdemob_prognosa) + '</div>' : '') + '</td></tr>').join('') +
         '<tr class="sub"><td colspan="4">Subtotal ' + esc(l) + '</td><td class="r num">' + HE.rp(st.r) + '</td><td></td><td class="r num">' + HE.rp(st.p) + '</td></tr>';
     });
@@ -707,7 +707,7 @@
           pot.map(p => esc(p.jenis + ' ' + p.nama_alat + ' (' + p.lokasi_proyek + ')') + ': ' + HE.rpS(p.delta_realisasi + p.delta_prognosa)).join(' · ') + '</span></div>' : '') +
         '<section class="card"><div class="tools"><div class="flt" style="grid-template-columns:2fr 1fr 1fr"><div class="search">' + ic('search') + '<input class="in" id="rf-q" placeholder="Cari kontrak / alat…" value="' + esc(f.q) + '"></div>' +
         '<select class="in" id="rf-lok">' + opsi([...new Set(res.rows.map(r => r.lokasi_proyek))].sort(), f.lok, 'Semua Lokasi') + '</select><select class="in" id="rf-jenis">' + opsi([...new Set(res.rows.map(r => r.jenis_alat))].sort(), f.jenis, 'Semua Jenis') + '</select></div></div>' +
-        (rows.length ? '<div class="tw"><table class="t"><thead><tr><th>ID / Kontrak</th><th>Alat</th><th class="r">Qty</th><th class="r">Hari Real.</th><th class="r">Biaya Realisasi</th><th class="r">Hari Prog.</th><th class="r">Biaya Prognosa</th></tr></thead><tbody>' + body +
+        (rows.length ? '<div class="tw"><table class="t"><thead><tr><th>ID / Vendor / Kontrak</th><th>Alat</th><th class="r">Volume & Harga Satuan</th><th class="r">Hari Real.</th><th class="r">Biaya Realisasi</th><th class="r">Hari Prog.</th><th class="r">Biaya Prognosa</th></tr></thead><tbody>' + body +
           '</tbody><tfoot><tr class="tot"><td colspan="4">TOTAL KESELURUHAN</td><td class="r num">' + HE.rp(tot.r) + '</td><td></td><td class="r num">' + HE.rp(tot.p) + '</td></tr></tfoot></table></div>' : '<div class="empty">' + ic('inbox') + 'Tidak ada biaya pada periode/filter ini.</div>') + '</section>' +
         '<div class="note i">' + ic('info', 's18') + '<span>Rumus: biaya = kuantiti × Σ tarif harian (harga ÷ 30, atau ÷ jumlah hari bulan kalender untuk basis aktual), dibulatkan per baris, ditambah biaya mobilisasi (pada tanggal mulai) dan demobilisasi (pada tanggal off-hire/selesai) bila jatuh di periode itu. Kontrak lewat tempo tanpa keputusan tetap dihitung. Koreksi data mundur setelah snapshot muncul sebagai baris <b>Penyesuaian</b> di resume bulan berikutnya.</span></div>',
       after() {

@@ -406,7 +406,15 @@
   // MULAI
   // ============================================================
   HE.mulai = function () {
-    if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => { });
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      // updateViaCache:'none' → sw.js selalu dicek ke server; versi baru aktif → halaman dimuat ulang sekali otomatis
+      const adaLama = !!navigator.serviceWorker.controller;
+      let sudah = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (adaLama && !sudah) { sudah = true; location.reload(); } });
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => { }); });
+      }).catch(() => { });
+    }
     S.token = bacaLokal(LS.tok);
     const email = bacaLokal(LS.email);
     const cached = email ? bacaLokal(LS.boot(email), true) : null;

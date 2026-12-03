@@ -99,8 +99,8 @@
   // ------------------------------------------------------------
   E.resumeExcel = (res, rows) => tulisXlsx('Resume_Cutoff_' + res.periode, 'Resume Biaya Cut-off ' + HE.per(res.periode, 1) + (res.final ? ' (FINAL)' : ' (BERJALAN, belum final)'), [{
     nama: 'Resume ' + res.periode, rows, kolom: [
-      { l: 'Lokasi', k: 'lokasi_proyek' }, { l: 'No. Kontrak', k: 'nomor_kontrak' }, { l: 'ID Sistem', k: 'id_sistem' }, { l: 'Alat', k: 'nama_alat' }, { l: 'Jenis', k: 'jenis_alat' },
-      { l: 'Qty', k: 'kuantiti', w: 6 }, { l: 'Satuan', k: r => r.satuan || 'Unit', w: 7 }, { l: 'Hari Realisasi', k: 'hari_realisasi', w: 10 }, { l: 'Biaya Realisasi', k: r => +r.biaya_realisasi, uang: 1 },
+      { l: 'Lokasi', k: 'lokasi_proyek' }, { l: 'No. Kontrak', k: 'nomor_kontrak' }, { l: 'ID Sistem', k: 'id_sistem' }, { l: 'Vendor', k: r => r.vendor || '' }, { l: 'Alat', k: 'nama_alat' }, { l: 'Jenis', k: 'jenis_alat' },
+      { l: 'Qty', k: 'kuantiti', w: 6 }, { l: 'Satuan', k: r => r.satuan || 'Unit', w: 7 }, { l: 'Harga Satuan/Bln', k: r => +r.harga_sewa_bulan || 0, uang: 1 }, { l: 'Hari Realisasi', k: 'hari_realisasi', w: 10 }, { l: 'Biaya Realisasi', k: r => +r.biaya_realisasi, uang: 1 },
       { l: 'Hari Prognosa', k: 'hari_prognosa', w: 10 }, { l: 'Biaya Prognosa', k: r => +r.biaya_prognosa, uang: 1 },
       { l: 'Termasuk Mob/Demob (Real.)', k: r => +r.mobdemob_realisasi || 0, uang: 1 }, { l: 'Termasuk Mob/Demob (Prog.)', k: r => +r.mobdemob_prognosa || 0, uang: 1 },
       { l: 'Jenis Baris', k: 'jenis_baris' }, { l: 'Periode Acuan', k: 'periode_acuan' }
@@ -112,21 +112,23 @@
     const byL = {};
     rows.forEach(r => { (byL[r.lokasi_proyek] = byL[r.lokasi_proyek] || []).push(r); });
     Object.keys(byL).sort().forEach(l => {
-      body.push([sel(l, gaya.grp, 8)]);
+      body.push([sel(l, gaya.grp, 10)]);
       const byK = {};
       byL[l].forEach(r => { (byK[r.nomor_kontrak] = byK[r.nomor_kontrak] || []).push(r); });
       Object.keys(byK).sort().forEach(no => {
-        byK[no].forEach(r => body.push([r.id_sistem, r.nomor_kontrak, r.nama_alat + (r.jenis_baris === 'Penyesuaian' ? ' (Penyesuaian ' + r.periode_acuan + ')' : ''), r.kuantiti + ' ' + (r.satuan || ''), r.hari_realisasi, rp(r.biaya_realisasi) + (+r.mobdemob_realisasi ? '\n(mob/demob ' + rp(r.mobdemob_realisasi) + ')' : ''), r.hari_prognosa, rp(r.biaya_prognosa) + (+r.mobdemob_prognosa ? '\n(mob/demob ' + rp(r.mobdemob_prognosa) + ')' : '')]));
-        if (byK[no].length > 1) { const s = sum(byK[no]); body.push([sel('Subtotal kontrak ' + no, gaya.sub2, 5), sel(rp(s.r), gaya.sub2), sel('', gaya.sub2), sel(rp(s.p), gaya.sub2)]); }
+        // Revisi 1.2: kolom Vendor setelah ID, Harga Satuan setelah Volume
+        byK[no].forEach(r => body.push([r.id_sistem, r.vendor || '-', r.nomor_kontrak, r.nama_alat + (r.jenis_baris === 'Penyesuaian' ? ' (Penyesuaian ' + r.periode_acuan + ')' : ''), r.kuantiti + ' ' + (r.satuan || 'Unit'),
+          +r.harga_sewa_bulan ? rp(r.harga_sewa_bulan) + '\n/' + String(r.satuan || 'Unit').toLowerCase() + '/bln' : '-', r.hari_realisasi, rp(r.biaya_realisasi) + (+r.mobdemob_realisasi ? '\n(mob/demob ' + rp(r.mobdemob_realisasi) + ')' : ''), r.hari_prognosa, rp(r.biaya_prognosa) + (+r.mobdemob_prognosa ? '\n(mob/demob ' + rp(r.mobdemob_prognosa) + ')' : '')]));
+        if (byK[no].length > 1) { const s = sum(byK[no]); body.push([sel('Subtotal kontrak ' + no, gaya.sub2, 7), sel(rp(s.r), gaya.sub2), sel('', gaya.sub2), sel(rp(s.p), gaya.sub2)]); }
       });
       const s = sum(byL[l]);
-      body.push([sel('Subtotal ' + l, gaya.sub, 5), sel(rp(s.r), gaya.sub), sel('', gaya.sub), sel(rp(s.p), gaya.sub)]);
+      body.push([sel('Subtotal ' + l, gaya.sub, 7), sel(rp(s.r), gaya.sub), sel('', gaya.sub), sel(rp(s.p), gaya.sub)]);
     });
     const t = sum(rows);
-    body.push([sel('TOTAL KESELURUHAN', gaya.tot, 5), sel(rp(t.r), gaya.tot), sel('', gaya.tot), sel(rp(t.p), gaya.tot)]);
+    body.push([sel('TOTAL KESELURUHAN', gaya.tot, 7), sel(rp(t.r), gaya.tot), sel('', gaya.tot), sel(rp(t.p), gaya.tot)]);
     return tulisPdf('Resume_Cutoff_' + res.periode, 'Resume Biaya Sewa Alat Berat — Cut-off ' + HE.per(res.periode, 1) + (res.final ? '  [FINAL · terkunci]' : '  [BERJALAN · belum final]'),
       'Realisasi ' + HE.tgl(res.rentang.mulai) + ' – ' + HE.tgl(res.rentang.akhir) + ' · Prognosa ' + HE.tgl(res.rentang.prognosa_mulai) + ' – ' + HE.tgl(res.rentang.prognosa_akhir) + (res.final ? ' · Snapshot ' + res.waktu_snapshot : ''),
-      ['ID', 'No. Kontrak', 'Alat', 'Qty', 'Hari Real.', 'Biaya Realisasi', 'Hari Prog.', 'Biaya Prognosa'], body, [3, 4, 5, 6, 7]);
+      ['ID', 'Vendor', 'No. Kontrak', 'Alat', 'Volume', 'Harga Satuan', 'Hari Real.', 'Biaya Realisasi', 'Hari Prog.', 'Biaya Prognosa'], body, [4, 5, 6, 7, 8, 9]);
   };
 
   // ------------------------------------------------------------
