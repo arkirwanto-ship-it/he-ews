@@ -27,6 +27,27 @@
   HE.rentang = per => { const pv = HE.geserPer(per, -1); const [y, m] = per.split('-').map(Number); return { mulai: pv + '-26', akhir: per + '-25', pAkhir: per + '-' + new Date(Date.UTC(y, m, 0)).getUTCDate() }; };
   HE.sat = k => (k && k.satuan) || 'Unit';
   HE.qty = k => k.kuantiti + ' ' + HE.sat(k);
+  /**
+   * Rumus bersama (sama dengan server Biaya.gs) — dipakai kartu dashboard & laporan rekap.
+   * akhirEfektif: off-hire > (Diperpanjang → selesai) > terbuka & lewat tempo → terus berjalan > selesai.
+   */
+  HE.akhirEfektif = (k, today) => k.tanggal_offhire ? HE.dn(k.tanggal_offhire)
+    : (k.penutupan === 'Diperpanjang' || HE.dn(k.periode_selesai) >= HE.dn(today)) ? HE.dn(k.periode_selesai) : Infinity;
+  /** Nilai kontrak efektif satu baris: sewa mulai→(off-hire|selesai) + mobilisasi + demobilisasi. */
+  HE.nilaiBaris = k => HE.estimasi(k, k.periode_mulai, k.tanggal_offhire || k.periode_selesai, k.kuantiti, k.harga_sewa_bulan) + (+k.biaya_mobilisasi || 0) + (+k.biaya_demobilisasi || 0);
+  /** Akrual (biaya terpakai) satu baris s.d. tanggal `sampai` (inklusif). */
+  HE.akrual = (k, sampai, today) => {
+    const s = HE.dn(sampai), m = HE.dn(k.periode_mulai), e = HE.akhirEfektif(k, today);
+    let v = 0;
+    const b = Math.min(s, e);
+    if (b >= m) v += HE.estimasi(k, k.periode_mulai, HE.sd(b), k.kuantiti, k.harga_sewa_bulan);
+    if (m <= s) v += +k.biaya_mobilisasi || 0;
+    if (isFinite(e) && e <= s) v += +k.biaya_demobilisasi || 0;
+    return v;
+  };
+  /** Logo korporat (Revisi 1.3) di panel putih agar kontras di atas sidebar biru. */
+  HE.logo = (kls) => '<span class="logos ' + (kls || '') + '"><img src="./img/logo-wika.png" alt="WIKA" width="177" height="120">' +
+    '<i aria-hidden="true"></i><img src="./img/logo-wika-gedung.png" alt="WIKA Gedung" width="480" height="86"></span>';
   HE.inisial = n => String(n || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
   const STAT = {
     'Aktif': 'aktif', 'Peringatan': 'peringatan', 'Kritis': 'kritis', 'Lewat Tempo': 'lewat', 'Menunggu Validasi': 'menunggu',
@@ -213,10 +234,10 @@
     const lok = HE.isADM() ? u.lokasi.join(', ') : 'Semua Lokasi';
     return '<div class="app">' +
       '<header class="topbar"><div class="brand" style="padding:0">' +
-      '<div class="brand-ic" style="width:32px;height:32px">' + HE.ic('analytics', 's18') + '</div><div><b style="font-size:14px">HE-EWS</b><small>Monitoring Alat Berat</small></div></div>' +
+      HE.logo('top') + '<div><b style="font-size:14px">HE-EWS</b><small>Sewa Alat Berat</small></div></div>' +
       '<button class="iconbtn" id="btn-menu" aria-label="Buka menu navigasi" style="width:44px;height:44px">' + HE.ic('menu') + '</button></header>' +
       '<div class="drawer-bg" id="drawer-bg"></div>' +
-      '<aside class="sidebar" id="sidebar" data-tour="nav"><div><div class="brand"><div class="brand-ic">' + HE.ic('analytics') + '</div><div><b>HE-EWS</b><small>Sewa Alat Berat</small></div></div>' +
+      '<aside class="sidebar" id="sidebar" data-tour="nav"><div><div class="brand col">' + HE.logo() + '<div><b>HE-EWS</b><small>Sewa Alat Berat · Monitoring &amp; EWS</small></div></div>' +
       '<nav class="nav" aria-label="Navigasi Utama">' + nav + '</nav></div>' +
       '<div class="me"><div class="av">' + esc(HE.inisial(u.nama)) + '</div><div style="min-width:0"><p class="n">' + esc(u.nama) + '</p><p class="r">' + esc(u.peran + ' · ' + lok) + '</p></div></div></aside>' +
       '<main class="main"><div class="band"></div><div class="wrap">' +

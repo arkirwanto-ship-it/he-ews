@@ -55,10 +55,13 @@
   /** PDF A4 landscape dengan kop, waktu cetak, nama pencetak, nomor halaman. body: baris autoTable (boleh ada baris grup/subtotal). */
   // Font standar jsPDF (Helvetica/WinAnsi) tidak punya glyph seperti – ≤ › → ganti ke ASCII
   const asc = v => typeof v === 'string' ? v.replace(/[–—]/g, '-').replace(/≤/g, '<=').replace(/≥/g, '>=').replace(/[·•]/g, '|').replace(/…/g, '...') : v;
-  async function tulisPdf(file, judul, sub, head, body, kolUang) {
+  const tulisPdf = (file, judul, sub, head, body, kolUang) => tulisPdfMulti(file, judul, sub, [{ head, body, kolUang }]);
+  /** PDF berisi beberapa bagian tabel berurutan: sections = [{ judul?, sub?, head, body, kolUang }]. */
+  async function tulisPdfMulti(file, judul, sub, sections) {
     const J = await pdf();
-    judul = asc(judul); sub = asc(sub); head = head.map(asc);
-    body = body.map(row => row.map(c => (c && typeof c === 'object') ? Object.assign({}, c, { content: asc(c.content) }) : asc(c)));
+    judul = asc(judul); sub = asc(sub);
+    sections = sections.map(s => Object.assign({}, s, { judul: asc(s.judul || ''), sub: asc(s.sub || ''), head: s.head.map(asc),
+      body: s.body.map(row => row.map(c => (c && typeof c === 'object') ? Object.assign({}, c, { content: asc(c.content) }) : asc(c))) }));
     const doc = new J({ orientation: 'landscape', unit: 'mm', format: 'a4' });
     const W = doc.internal.pageSize.getWidth();
     doc.setFillColor(0, 55, 176); doc.rect(0, 0, W, 18, 'F');
@@ -70,17 +73,30 @@
     doc.text(judul, 12, 26);
     doc.setFontSize(8.5); doc.setFont('helvetica', 'normal'); doc.setTextColor(100, 116, 139);
     doc.text(sub, 12, 31);
-    doc.autoTable({
-      startY: 35, head: [head], body, theme: 'grid', margin: { left: 10, right: 10, bottom: 14 },
-      styles: { fontSize: 7.5, cellPadding: 1.6, lineColor: [226, 232, 240], lineWidth: .1, textColor: [15, 23, 42] },
-      headStyles: { fillColor: [0, 55, 176], textColor: 255, fontStyle: 'bold' },
-      columnStyles: (kolUang || []).reduce((a, i) => { a[i] = { halign: 'right' }; return a; }, {}),
-      didDrawPage: () => {
-        const H = doc.internal.pageSize.getHeight();
-        doc.setFontSize(7.5); doc.setTextColor(100, 116, 139);
-        doc.text('Dicetak ' + stamp() + ' oleh ' + S.boot.user.nama + ' (' + S.boot.user.peran + ')', 10, H - 6);
-        doc.text('Hal. ' + doc.internal.getNumberOfPages(), W - 10, H - 6, { align: 'right' });
+    const H = doc.internal.pageSize.getHeight();
+    const kaki = () => {
+      doc.setFontSize(7.5); doc.setTextColor(100, 116, 139);
+      doc.text('Dicetak ' + stamp() + ' oleh ' + S.boot.user.nama + ' (' + S.boot.user.peran + ')', 10, H - 6);
+      doc.text('Hal. ' + doc.internal.getNumberOfPages(), W - 10, H - 6, { align: 'right' });
+    };
+    let y = 35;
+    sections.forEach((s, i) => {
+      if (i > 0) {
+        y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y) + 10;
+        if (y > H - 45) { doc.addPage(); y = 16; }
       }
+      if (s.judul) {
+        doc.setTextColor(0, 55, 176); doc.setFontSize(11); doc.setFont('helvetica', 'bold'); doc.text(s.judul, 12, y); y += 4.5;
+        if (s.sub) { doc.setTextColor(100, 116, 139); doc.setFontSize(8); doc.setFont('helvetica', 'normal'); doc.text(s.sub, 12, y); y += 3.5; }
+        y += 1.5;
+      }
+      doc.autoTable({
+        startY: y, head: [s.head], body: s.body, theme: 'grid', margin: { left: 10, right: 10, bottom: 14 },
+        styles: { fontSize: 7.5, cellPadding: 1.6, lineColor: [226, 232, 240], lineWidth: .1, textColor: [15, 23, 42] },
+        headStyles: { fillColor: [0, 55, 176], textColor: 255, fontStyle: 'bold' },
+        columnStyles: (s.kolUang || []).reduce((a, j) => { a[j] = { halign: 'right' }; return a; }, {}),
+        didDrawPage: kaki
+      });
     });
     doc.save(namaFile(file) + '.pdf');
     HE.toast('PDF diunduh.');
@@ -95,6 +111,41 @@
   const rp = HE.rp;
 
   // ------------------------------------------------------------
+  // REKAP KONTRAK & TAGIHAN (Revisi 1.3) — per nomor kontrak yang muncul di resume periode ini
+  // ------------------------------------------------------------
+  /**
+   * nilai   = Σ nilai efektif baris (sewa mulai→off-hire/selesai + mob + demob)
+   * akrual  = Σ biaya terpakai s.d. tgl 25 cut-off (dari data kontrak terkini)
+   * tagihan = Σ invoice dengan bulan buku ≤ periode
+   * sisa nilai belum ditagih = nilai − tagihan ; akrual belum ditagih = akrual − tagihan
+   */
+  E.rekap = (res, rows) => {
+    const per = res.periode, ce = res.rentang.akhir, t = S.boot.today;
+    const nos = [...new Set(rows.map(r => r.nomor_kontrak).filter(Boolean))].sort();
+    const out = nos.map(no => {
+      const ks = S.boot.kontrak.filter(k => k.nomor_kontrak === no);
+      const tg = (S.boot.tagihan || []).filter(x => x.nomor_kontrak === no && String(x.bulan_buku) <= per)
+        .sort((a, b) => String(a.periode_tagih_mulai).localeCompare(b.periode_tagih_mulai));
+      const r0 = rows.find(r => r.nomor_kontrak === no) || {};
+      const nilai = Math.round(ks.reduce((a, k) => a + HE.nilaiBaris(k), 0));
+      const akrual = Math.round(ks.reduce((a, k) => a + HE.akrual(k, ce, t), 0));
+      const tagihan = tg.reduce((a, x) => a + (+x.nilai_tagihan || 0), 0);
+      const mulai = ks.map(k => k.periode_mulai).sort()[0] || '', akhir = ks.map(k => k.tanggal_offhire || k.periode_selesai).sort().pop() || '';
+      return {
+        nomor_kontrak: no, vendor: (ks[0] || r0).vendor || '', lokasi: [...new Set(ks.map(k => k.lokasi_proyek))].join(', ') || r0.lokasi_proyek || '',
+        alat: [...new Set(ks.map(k => k.nama_alat + ' (' + k.kuantiti + ' ' + (k.satuan || 'Unit') + ')'))].join(', ') || r0.nama_alat || '',
+        mulai, akhir, nilai, akrual, tagihan, n_invoice: tg.length, invoices: tg,
+        sisa_nilai: nilai - tagihan, akrual_belum: akrual - tagihan, pct: nilai ? tagihan / nilai * 100 : 0, ada_master: ks.length > 0
+      };
+    });
+    const tot = out.reduce((a, r) => { ['nilai', 'akrual', 'tagihan', 'sisa_nilai', 'akrual_belum', 'n_invoice'].forEach(k => a[k] += r[k]); return a; },
+      { nilai: 0, akrual: 0, tagihan: 0, sisa_nilai: 0, akrual_belum: 0, n_invoice: 0 });
+    tot.pct = tot.nilai ? tot.tagihan / tot.nilai * 100 : 0;
+    return { rows: out, tot };
+  };
+  const pctTxt = p => p.toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%';
+
+  // ------------------------------------------------------------
   // RESUME (subtotal per lokasi & per nomor kontrak, total) — PRD 5.7
   // ------------------------------------------------------------
   E.resumeExcel = (res, rows) => tulisXlsx('Resume_Cutoff_' + res.periode, 'Resume Biaya Cut-off ' + HE.per(res.periode, 1) + (res.final ? ' (FINAL)' : ' (BERJALAN, belum final)'), [{
@@ -104,6 +155,18 @@
       { l: 'Hari Prognosa', k: 'hari_prognosa', w: 10 }, { l: 'Biaya Prognosa', k: r => +r.biaya_prognosa, uang: 1 },
       { l: 'Termasuk Mob/Demob (Real.)', k: r => +r.mobdemob_realisasi || 0, uang: 1 }, { l: 'Termasuk Mob/Demob (Prog.)', k: r => +r.mobdemob_prognosa || 0, uang: 1 },
       { l: 'Jenis Baris', k: 'jenis_baris' }, { l: 'Periode Acuan', k: 'periode_acuan' }
+    ]
+  }, {
+    nama: 'Rekap Kontrak & Tagihan', rows: E.rekap(res, rows).rows, kolom: [
+      { l: 'Vendor', k: 'vendor' }, { l: 'No. Kontrak', k: 'nomor_kontrak' }, { l: 'Lokasi', k: 'lokasi' }, { l: 'Alat', k: 'alat', w: 30 },
+      { l: 'Mulai', k: 'mulai', w: 11 }, { l: 'Akhir', k: 'akhir', w: 11 }, { l: 'Nilai Kontrak', k: 'nilai', uang: 1 }, { l: 'Akrual s.d. Cut-off', k: 'akrual', uang: 1 },
+      { l: 'Jumlah Invoice', k: 'n_invoice', w: 9 }, { l: 'Tagihan', k: 'tagihan', uang: 1 }, { l: '% Tertagih', k: r => Math.round(r.pct * 10) / 10, w: 9 },
+      { l: 'Sisa Nilai Belum Ditagih', k: 'sisa_nilai', uang: 1 }, { l: 'Akrual Belum Ditagih', k: 'akrual_belum', uang: 1 }
+    ]
+  }, {
+    nama: 'Daftar Tagihan', rows: E.rekap(res, rows).rows.flatMap(r => r.invoices.map(x => Object.assign({ _vendor: r.vendor }, x))), kolom: [
+      { l: 'No. Kontrak', k: 'nomor_kontrak' }, { l: 'Vendor', k: '_vendor' }, { l: 'No. Invoice', k: 'nomor_invoice' }, { l: 'Tagih Mulai', k: 'periode_tagih_mulai', w: 11 },
+      { l: 'Tagih Selesai', k: 'periode_tagih_selesai', w: 11 }, { l: 'Bulan Buku', k: 'bulan_buku', w: 10 }, { l: 'Kategori', k: 'kategori' }, { l: 'Nilai', k: 'nilai_tagihan', uang: 1 }
     ]
   }]);
   E.resumePdf = (res, rows) => {
@@ -126,9 +189,29 @@
     });
     const t = sum(rows);
     body.push([sel('TOTAL KESELURUHAN', gaya.tot, 7), sel(rp(t.r), gaya.tot), sel('', gaya.tot), sel(rp(t.p), gaya.tot)]);
-    return tulisPdf('Resume_Cutoff_' + res.periode, 'Resume Biaya Sewa Alat Berat — Cut-off ' + HE.per(res.periode, 1) + (res.final ? '  [FINAL · terkunci]' : '  [BERJALAN · belum final]'),
+    // Bagian 2 & 3 (Revisi 1.3): rekap kontrak & tagihan, daftar tagihan
+    const rk = E.rekap(res, rows), bln = HE.per(res.periode, 1);
+    const body2 = rk.rows.map(r => [r.vendor || '-', r.nomor_kontrak + '\n' + r.lokasi, r.alat + '\n' + HE.tgl(r.mulai) + ' - ' + HE.tgl(r.akhir),
+      r.ada_master ? rp(r.nilai) : '-', rp(r.akrual), rp(r.tagihan) + '\n(' + r.n_invoice + ' invoice)', pctTxt(r.pct), rp(r.sisa_nilai), rp(r.akrual_belum)]);
+    body2.push([sel('TOTAL', gaya.tot, 3), sel(rp(rk.tot.nilai), gaya.tot), sel(rp(rk.tot.akrual), gaya.tot), sel(rp(rk.tot.tagihan) + '\n(' + rk.tot.n_invoice + ' invoice)', gaya.tot),
+      sel(pctTxt(rk.tot.pct), gaya.tot), sel(rp(rk.tot.sisa_nilai), gaya.tot), sel(rp(rk.tot.akrual_belum), gaya.tot)]);
+    const body3 = [];
+    rk.rows.forEach(r => {
+      body3.push([sel(r.nomor_kontrak + ' - ' + (r.vendor || ''), gaya.grp, 6)]);
+      if (!r.invoices.length) body3.push([sel('Belum ada tagihan tercatat s.d. ' + bln, gaya.sub2, 6)]);
+      r.invoices.forEach(x => body3.push([x.nomor_invoice, HE.tgl(x.periode_tagih_mulai) + ' - ' + HE.tgl(x.periode_tagih_selesai), HE.per(x.bulan_buku), x.kategori, x.catatan || '', rp(x.nilai_tagihan)]));
+      if (r.invoices.length) body3.push([sel('Subtotal ' + r.nomor_kontrak, gaya.sub, 5), sel(rp(r.tagihan), gaya.sub)]);
+    });
+    body3.push([sel('TOTAL TAGIHAN', gaya.tot, 5), sel(rp(rk.tot.tagihan), gaya.tot)]);
+    return tulisPdfMulti('Resume_Cutoff_' + res.periode, 'Resume Biaya Sewa Alat Berat — Cut-off ' + HE.per(res.periode, 1) + (res.final ? '  [FINAL · terkunci]' : '  [BERJALAN · belum final]'),
       'Realisasi ' + HE.tgl(res.rentang.mulai) + ' – ' + HE.tgl(res.rentang.akhir) + ' · Prognosa ' + HE.tgl(res.rentang.prognosa_mulai) + ' – ' + HE.tgl(res.rentang.prognosa_akhir) + (res.final ? ' · Snapshot ' + res.waktu_snapshot : ''),
-      ['ID', 'Vendor', 'No. Kontrak', 'Alat', 'Volume', 'Harga Satuan', 'Hari Real.', 'Biaya Realisasi', 'Hari Prog.', 'Biaya Prognosa'], body, [4, 5, 6, 7, 8, 9]);
+      [
+        { judul: '1. Resume Biaya Cut-off', head: ['ID', 'Vendor', 'No. Kontrak', 'Alat', 'Volume', 'Harga Satuan', 'Hari Real.', 'Biaya Realisasi', 'Hari Prog.', 'Biaya Prognosa'], body, kolUang: [4, 5, 6, 7, 8, 9] },
+        { judul: '2. Rekap Kontrak, Tagihan & Sisa Belum Ditagih', sub: 'Tagihan = invoice dengan bulan buku s.d. ' + bln + '. Akrual = biaya terpakai s.d. ' + HE.tgl(res.rentang.akhir) + ' (dari data kontrak terkini). Akrual belum ditagih = dasar jurnal akrual.',
+          head: ['Vendor', 'No. Kontrak / Lokasi', 'Alat / Periode', 'Nilai Kontrak', 'Akrual s.d. Cut-off', 'Tagihan', '% Tertagih', 'Sisa Nilai Belum Ditagih', 'Akrual Belum Ditagih'], body: body2, kolUang: [3, 4, 5, 6, 7, 8] },
+        { judul: '3. Daftar Tagihan per Kontrak', sub: 'Invoice vendor yang dibukukan s.d. ' + bln + ' (aturan bulan buku: akhir periode tagih <= tgl 25 = bulan berjalan, > tgl 25 = bulan berikutnya).',
+          head: ['No. Invoice', 'Periode Tagih', 'Bulan Buku', 'Kategori', 'Catatan', 'Nilai'], body: body3, kolUang: [5] }
+      ]);
   };
 
   // ------------------------------------------------------------

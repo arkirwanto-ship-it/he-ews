@@ -94,7 +94,7 @@
   // LOGIN OTP
   // ============================================================
   V.login = () => '<div class="login"><div class="card">' +
-    '<div class="brand-ic" style="width:48px;height:48px;color:#fff">' + ic('analytics') + '</div>' +
+    HE.logo('masuk') +
     '<h1>Masuk HE-EWS</h1><p class="muted" style="margin:0 0 20px">Monitoring & peringatan dini sewa alat berat. Kode masuk dikirim ke Gmail Anda.</p>' +
     '<form id="f-email" class="f" style="gap:12px"><div class="f"><label for="in-email">Email Gmail terdaftar</label>' +
     '<input id="in-email" class="in" type="email" inputmode="email" autocomplete="email" required placeholder="nama@gmail.com" value="' + esc(localStorage.getItem('heews_email') || '') + '"></div>' +
@@ -192,7 +192,7 @@
     let nilai = 0, pakai = 0, lewat = 0, md = 0;
     rows.forEach(k => {
       const mob = +k.biaya_mobilisasi || 0, demob = +k.biaya_demobilisasi || 0;
-      const v = HE.estimasi(k, k.periode_mulai, k.periode_selesai, k.kuantiti, k.harga_sewa_bulan) + mob + demob;
+      const v = HE.nilaiBaris(k);
       // akhir efektif sama dengan server: off-hire > selesai; terbuka & lewat tempo → terus dihitung s.d. hari ini
       const end = k.tanggal_offhire ? HE.dn(k.tanggal_offhire) : (k.penutupan !== 'Diperpanjang' && HE.dn(k.periode_selesai) < t ? t : HE.dn(k.periode_selesai));
       const sampai = Math.min(t, end);
