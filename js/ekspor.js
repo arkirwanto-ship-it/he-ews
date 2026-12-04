@@ -219,7 +219,7 @@
   // ------------------------------------------------------------
   E.kontrakExcel = rows => tulisXlsx('Daftar_Kontrak_' + S.boot.today, 'Daftar Kontrak Sewa per ' + HE.tgl(S.boot.today), [{
     nama: 'Kontrak', rows, kolom: [
-      { l: 'ID Sistem', k: 'id_sistem' }, { l: 'ID Induk', k: 'id_induk' }, { l: 'No. Kontrak', k: 'nomor_kontrak' }, { l: 'Adendum', k: 'nomor_adendum' }, { l: 'Vendor', k: 'vendor' },
+      { l: 'ID Sistem', k: 'id_sistem' }, { l: 'ID Induk', k: 'id_induk' }, { l: 'No. Kontrak', k: 'nomor_kontrak' }, { l: 'Tgl Kontrak', k: 'tanggal_kontrak', w: 11 }, { l: 'Adendum', k: 'nomor_adendum' }, { l: 'Tgl Adendum', k: 'tanggal_adendum', w: 11 }, { l: 'Vendor', k: 'vendor' },
       { l: 'Nama Alat', k: 'nama_alat' }, { l: 'Jenis', k: 'jenis_alat' }, { l: 'Lokasi', k: 'lokasi_proyek' }, { l: 'Qty', k: 'kuantiti', w: 6 }, { l: 'Satuan', k: r => r.satuan || 'Unit', w: 7 },
       { l: 'Mulai', k: 'periode_mulai', w: 11 }, { l: 'Selesai', k: 'periode_selesai', w: 11 }, { l: 'Off-hire', k: 'tanggal_offhire', w: 11 }, { l: 'Jangka (hari)', k: 'jangka_waktu', w: 9 },
       { l: 'Harga/Satuan/Bln', k: 'harga_sewa_bulan', uang: 1 }, { l: 'Mobilisasi', k: r => r.biaya_mobilisasi || 0, uang: 1 }, { l: 'Demobilisasi', k: r => r.biaya_demobilisasi || 0, uang: 1 }, { l: 'Basis', k: 'basis_prorata' }, { l: 'Status EWS', k: 'status_ews' }, { l: 'Sisa Hari', k: 'sisa_hari', w: 8 }

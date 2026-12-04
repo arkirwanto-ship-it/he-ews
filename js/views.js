@@ -233,10 +233,21 @@
     const byJ = {}, byL = {};
     rows.forEach(r => { byJ[r.jenis_alat] = (byJ[r.jenis_alat] || 0) + (+r.biaya_realisasi || 0); byL[r.lokasi_proyek] = (byL[r.lokasi_proyek] || 0) + (+r.biaya_realisasi || 0); });
     const jk = Object.keys(byJ).filter(k => byJ[k]).sort((a, b) => byJ[b] - byJ[a]), tot = jk.reduce((a, k) => a + byJ[k], 0) || 1;
+    // Revisi 1.4: jumlah unit per jenis = kuantiti baris yang AKTIF pada tanggal acuan (akhir realisasi atau hari ini).
+    // Dihitung pada satu tanggal agar baris pecahan (perpanjangan/off-hire sebagian) tidak terhitung ganda.
+    const acuan = res.rentang.akhir < S.boot.today ? res.rentang.akhir : S.boot.today, acN = HE.dn(acuan);
+    const unitJ = {};
+    S.boot.kontrak.forEach(k => {
+      if (HE.dn(k.periode_mulai) > acN || HE.akhirEfektif(k, S.boot.today) < acN) return;
+      const u = unitJ[k.jenis_alat] = unitJ[k.jenis_alat] || {};
+      u[HE.sat(k)] = (u[HE.sat(k)] || 0) + (+k.kuantiti || 0);
+    });
+    const teksUnit = j => { const u = unitJ[j]; return u ? Object.keys(u).map(s => u[s].toLocaleString('id-ID') + ' ' + s).join(' · ') : '0 aktif'; };
     const pj = ['#0037B0', '#2563EB', '#93B4FB', '#DCE1FF', '#4D5B94', '#0EA5E9', '#1D2C63'];
-    HE.chart('ch-jenis', { type: 'doughnut', data: { labels: jk, datasets: [{ data: jk.map(k => byJ[k]), backgroundColor: pj, borderWidth: 0 }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '68%', plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => c.label + ': ' + HE.rp(c.parsed) } } } } });
+    HE.chart('ch-jenis', { type: 'doughnut', data: { labels: jk, datasets: [{ data: jk.map(k => byJ[k]), backgroundColor: pj, borderWidth: 0 }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '68%', plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => c.label + ' (' + teksUnit(c.label) + '): ' + HE.rp(c.parsed) } } } } });
     const lj = document.getElementById('lg-jenis');
-    if (lj) lj.innerHTML = jk.length ? jk.map((k, i) => '<li><span><i style="background:' + pj[i % pj.length] + '"></i>' + esc(k) + '</span><b class="num">' + Math.round(byJ[k] / tot * 100) + '% · ' + HE.rpS(byJ[k]) + '</b></li>').join('') : '<li class="muted">Belum ada biaya pada periode ini.</li>';
+    if (lj) lj.innerHTML = jk.length ? jk.map((k, i) => '<li><span><i style="background:' + pj[i % pj.length] + '"></i>' + esc(k) + '<span class="unit">' + esc(teksUnit(k)) + '</span></span><b class="num">' + Math.round(byJ[k] / tot * 100) + '% · ' + HE.rpS(byJ[k]) + '</b></li>').join('') +
+      '<li class="muted sm" style="border:0">Jumlah = alat aktif per ' + HE.tgl(acuan) + '</li>' : '<li class="muted">Belum ada biaya pada periode ini.</li>';
     const lk = Object.keys(byL).sort((a, b) => byL[b] - byL[a]);
     HE.chart('ch-lokasi', { type: 'bar', data: { labels: lk, datasets: [{ data: lk.map(k => byL[k]), backgroundColor: ['#0037B0', '#2563EB', '#4D5B94', '#93B4FB', '#0EA5E9'], borderRadius: 6, barThickness: 22 }] },
       options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => HE.rp(c.parsed.x) } } }, scales: { x: { grid: { color: '#E2E8F0' }, ticks: { callback: v => HE.rpS(v) } }, y: { grid: { display: false } } } } });
@@ -405,7 +416,7 @@
         '</div>' + T.html() + '</section>',
       after() {
         T.bind(); pasangFilter(T);
-        const bt = document.getElementById('btn-tambah'); if (bt) bt.onclick = () => formKontrak(null);
+        const bt = document.getElementById('btn-tambah'); if (bt) bt.onclick = () => formKontrakBaru();
         const bi = document.getElementById('btn-impor'); if (bi) bi.onclick = imporKontrak;
         document.getElementById('btn-unduh').onclick = () => menuUnduh('Daftar Kontrak', () => HE.ekspor.kontrakExcel(T.rows()), () => HE.ekspor.kontrakPdf(T.rows()));
       }
@@ -431,6 +442,8 @@
     const body = '<form id="f-k" class="fg">' +
       '<div class="f"><label>Nomor Kontrak *</label><input class="in mono" name="nomor_kontrak" required value="' + esc(x.nomor_kontrak || '') + '" placeholder="SPK/045/ALAT/XII/2026"></div>' +
       '<div class="f"><label>Nomor Adendum</label><input class="in mono" name="nomor_adendum" value="' + esc(x.nomor_adendum || '') + '"></div>' +
+      '<div class="f"><label>Tanggal Kontrak</label><input class="in" type="date" name="tanggal_kontrak" value="' + esc(x.tanggal_kontrak || '') + '"><span class="hint">Berlaku untuk semua alat di nomor kontrak ini.</span></div>' +
+      '<div class="f"><label>Tanggal Adendum</label><input class="in" type="date" name="tanggal_adendum" value="' + esc(x.tanggal_adendum || '') + '"><span class="hint">Mengisi/mengubah adendum mengirim notifikasi WA.</span></div>' +
       '<div class="f"><label>Vendor *</label><input class="in" name="vendor" required list="dl-vendor" value="' + esc(x.vendor || '') + '"><datalist id="dl-vendor">' + [...new Set(S.boot.kontrak.map(a => a.vendor))].map(v => '<option value="' + esc(v) + '">').join('') + '</datalist></div>' +
       '<div class="f"><label>Nama / Tipe Alat *</label><input class="in" name="nama_alat" required value="' + esc(x.nama_alat || '') + '" placeholder="Excavator PC200 / Ringlock 2 m"></div>' +
       '<div class="f"><label>Jenis Alat *</label><select class="in" name="jenis_alat">' + opsi(jl, x.jenis_alat) + '<option value="__lain">+ Jenis lain (ketik sendiri)…</option></select>' +
@@ -498,7 +511,7 @@
     const baris = (l, v) => '<div><div class="muted sm">' + l + '</div><div>' + v + '</div></div>';
     HE.modal({
       judul: k.id_sistem + ' · ' + k.nama_alat, lebar: 1,
-      body: '<div class="g4" style="gap:12px">' + baris('Nomor Kontrak', '<span class="mono">' + esc(k.nomor_kontrak) + '</span>') + baris('Adendum', esc(k.nomor_adendum || '-')) + baris('Vendor', esc(k.vendor)) + baris('Lokasi', esc(k.lokasi_proyek)) +
+      body: '<div class="g4" style="gap:12px">' + baris('Nomor Kontrak', '<span class="mono">' + esc(k.nomor_kontrak) + '</span>') + baris('Tgl Kontrak', k.tanggal_kontrak ? HE.tgl(k.tanggal_kontrak) : '-') + baris('Adendum', esc(k.nomor_adendum || '-') + (k.tanggal_adendum ? '<div class="sm muted">' + HE.tgl(k.tanggal_adendum) + '</div>' : '')) + baris('Vendor', esc(k.vendor)) + baris('Lokasi', esc(k.lokasi_proyek)) +
         baris('Periode', HE.tgl(k.periode_mulai) + ' – ' + HE.tgl(k.periode_selesai)) + baris('Kuantiti', esc(HE.qty(k))) + baris('Tarif', HE.rp(k.harga_sewa_bulan) + '/' + esc(HE.sat(k).toLowerCase()) + '/bln') + baris('Mobilisasi', HE.rp(k.biaya_mobilisasi || 0)) + baris('Demobilisasi', HE.rp(k.biaya_demobilisasi || 0)) + baris('Status', HE.badge(k.status_ews, k)) + '</div>' +
         (k.catatan ? '<div class="note i">' + esc(k.catatan) + '</div>' : '') +
         '<h4 style="margin:8px 0 0">Baris terkait (pemecahan)</h4><div class="tw"><table class="t"><tr><th>ID</th><th>Qty</th><th>Periode</th><th>Status</th></tr>' +
@@ -507,14 +520,128 @@
         dec.map(d => '<tr><td><span class="mono">' + esc(d.id_keputusan) + '</span><br><span class="sm muted">' + esc(d.diajukan_oleh) + '<br>' + esc(d.waktu_ajuan) + '</span></td><td>' + esc(d.jenis) + ' ' + d.kuantiti_terdampak + ' ' + esc(HE.sat(k)) + '</td><td class="sm">' +
           (d.jenis === 'Lanjutkan' ? 's.d. ' + HE.tgl(d.tanggal_selesai_baru) + (d.harga_baru ? '<br>Tarif ' + HE.rp(d.harga_baru) : '') : 'Off-hire ' + HE.tgl(d.tanggal_offhire)) + (d.catatan ? '<br><i>' + esc(d.catatan) + '</i>' : '') + (d.lampiran_url ? '<br><a href="' + esc(d.lampiran_url) + '" target="_blank" rel="noopener">Lampiran ' + ic('open_in_new', 's18') + '</a>' : '') + '</td>' +
           '<td><span class="b ' + (d.status_validasi === 'Disetujui' ? 'b-ok' : d.status_validasi === 'Ditolak' ? 'b-kritis' : 'b-menunggu') + '"><i></i>' + esc(d.status_validasi) + '</span>' + (d.alasan_penolakan ? '<div class="sm">' + esc(d.alasan_penolakan) + '</div>' : '') + (d.divalidasi_oleh ? '<div class="sm muted">' + esc(d.divalidasi_oleh) + '</div>' : '') + '</td></tr>').join('') + '</table></div>' : '<p class="muted" style="margin:0">Belum ada keputusan.</p>'),
-      tombol: [{ l: 'Tutup', v: 1 }]
+      tombol: (HE.isCC() ? [{ l: ic('add', 's18') + ' Tambah alat ke kontrak ini', aksi: async () => { setTimeout(() => formKontrakBaru(k), 0); return true; } }] : []).concat([{ l: 'Tutup', v: 1 }])
+    });
+  }
+  /**
+   * Revisi 1.4 — Tambah kontrak dengan BANYAK alat sekaligus.
+   * Header (nomor, tanggal, adendum, vendor, lokasi, basis) dipakai bersama; tiap alat punya
+   * jenis, kuantiti/satuan, harga satuan, periode, dan mob/demob sendiri. Server membuat satu baris per alat.
+   */
+  function formKontrakBaru(pref) {
+    pref = pref || {};
+    const jl = jenisList(), lokH = riwayatLokasi();
+    const kontrakAda = nomor => S.boot.kontrak.filter(a => a.nomor_kontrak.trim().toLowerCase() === String(nomor || '').trim().toLowerCase());
+    let nAlat = 0;
+    const itemHtml = (it) => {
+      const n = ++nAlat;
+      return '<div class="alat-item" data-n="' + n + '"><div class="alat-hd"><b>Alat <span class="no"></span></b><span class="num muted sm" data-est>-</span>' +
+        '<button type="button" class="btn sm" data-hapus title="Hapus alat ini" aria-label="Hapus alat">' + ic('delete', 's18') + '</button></div><div class="fg">' +
+        '<div class="f"><label>Nama / Tipe Alat *</label><input class="in" data-x="nama_alat" required value="' + esc(it.nama_alat || '') + '" placeholder="Excavator PC200 / Ringlock 2 m"></div>' +
+        '<div class="f"><label>Jenis Alat *</label><select class="in" data-x="jenis_alat">' + opsi(jl, it.jenis_alat || '') + '<option value="__lain">+ Jenis lain (ketik sendiri)…</option></select>' +
+          '<input class="in hidden" data-x="jenis_lain" maxlength="60" placeholder="Ketik jenis alat baru" style="margin-top:6px"></div>' +
+        '<div class="f"><label>Kuantiti *</label><div style="display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:8px"><input class="in num" type="number" min="1" step="1" data-x="kuantiti" required value="' + esc(it.kuantiti || 1) + '"><select class="in" data-x="satuan" aria-label="Satuan">' + opsi(SATUAN, it.satuan || 'Unit') + '</select></div></div>' +
+        '<div class="f"><label>Harga Sewa per <span data-lbsat>' + esc((it.satuan || 'Unit').toLowerCase()) + '</span> / Bulan (IDR) *</label><input class="in num" data-x="harga_sewa_bulan" inputmode="numeric" required value="' + esc(it.harga_sewa_bulan || '') + '"><span class="hint" data-rp></span></div>' +
+        '<div class="f"><label>Periode Mulai *</label><input class="in" type="date" data-x="periode_mulai" required value="' + esc(it.periode_mulai || '') + '"></div>' +
+        '<div class="f"><label>Periode Selesai *</label><input class="in" type="date" data-x="periode_selesai" required value="' + esc(it.periode_selesai || '') + '"><span class="hint" data-jw></span></div>' +
+        '<div class="f"><label>Biaya Mobilisasi (IDR)</label><input class="in num" data-x="biaya_mobilisasi" inputmode="numeric" placeholder="0" value="' + esc(it.biaya_mobilisasi || '') + '"></div>' +
+        '<div class="f"><label>Biaya Demobilisasi (IDR)</label><input class="in num" data-x="biaya_demobilisasi" inputmode="numeric" placeholder="0" value="' + esc(it.biaya_demobilisasi || '') + '"></div>' +
+        '</div></div>';
+    };
+    const body = '<form id="f-kb" novalidate><div class="fg">' +
+      '<div class="f"><label>Nomor Kontrak *</label><input class="in mono" name="nomor_kontrak" required value="' + esc(pref.nomor_kontrak || '') + '" placeholder="SPK/045/ALAT/XII/2026"><span class="hint" id="h-nk"></span></div>' +
+      '<div class="f"><label>Nomor Adendum</label><input class="in mono" name="nomor_adendum" value="" placeholder="Kosongkan bila kontrak awal"></div>' +
+      '<div class="f"><label>Tanggal Kontrak</label><input class="in" type="date" name="tanggal_kontrak" value="' + esc(pref.tanggal_kontrak || '') + '"></div>' +
+      '<div class="f"><label>Tanggal Adendum</label><input class="in" type="date" name="tanggal_adendum" value=""></div>' +
+      '<div class="f"><label>Vendor *</label><input class="in" name="vendor" required list="dl-vendor" value="' + esc(pref.vendor || '') + '"><datalist id="dl-vendor">' + [...new Set(S.boot.kontrak.map(a => a.vendor))].map(v => '<option value="' + esc(v) + '">').join('') + '</datalist></div>' +
+      '<div class="f"><label>Lokasi Proyek * <span class="muted" style="font-weight:400">(ketik atau pilih)</span></label><input class="in" name="lokasi_proyek" required maxlength="80" list="dl-lokasi" autocomplete="off" placeholder="Pilih dari riwayat atau ketik lokasi baru" value="' + esc(pref.lokasi_proyek || '') + '">' +
+        '<datalist id="dl-lokasi">' + lokH.map(l => '<option value="' + esc(l) + '">').join('') + '</datalist><span class="hint" id="h-lok"></span></div>' +
+      '<div class="f"><label>Basis Prorata</label><select class="in" name="basis_prorata">' + opsi(['30 Hari', 'Hari Kalender Aktual'], pref.basis_prorata || S.boot.settings.BASIS_PRORATA_DEFAULT || '30 Hari') + '</select><span class="hint">⚠ Cek terhadap invoice periode parsial vendor.</span></div>' +
+      '<div class="f"><label>Catatan</label><input class="in" name="catatan" value=""></div></div>' +
+      '<div class="alat-sec"><div class="row" style="justify-content:space-between;align-items:center"><div><b>Daftar Alat</b><p class="sub" style="margin:2px 0 0">Satu kontrak boleh berisi beberapa alat dengan harga satuan berbeda. Mob/demob diisi per alat (sekali bayar).</p></div></div>' +
+      '<div id="alat-list">' + itemHtml({ periode_mulai: '', periode_selesai: '' }) + '</div>' +
+      '<button type="button" class="btn" id="btn-tambah-alat">' + ic('add', 's18') + 'Tambah Alat</button></div>' +
+      '<div class="estim"><div><b style="font-size:13px;color:var(--text)">Perkiraan nilai kontrak (semua alat)</b><div class="sm muted" id="est-kb-ket">Isi kuantiti, harga, dan periode tiap alat.</div></div><b class="num" id="est-kb">-</b></div></form>';
+    HE.modal({
+      judul: pref.nomor_kontrak ? 'Tambah Alat · ' + pref.nomor_kontrak : 'Tambah Kontrak Sewa', lebar: 1, body,
+      onOpen: el => {
+        const f = el.querySelector('#f-kb'), list = el.querySelector('#alat-list');
+        const items = () => [...list.querySelectorAll('.alat-item')];
+        const nilaiItem = it => { const o = {}; it.querySelectorAll('[data-x]').forEach(i => { o[i.dataset.x] = i.value; }); return o; };
+        const upd = () => {
+          const h = HE.formData(f);
+          const ada = kontrakAda(h.nomor_kontrak);
+          el.querySelector('#h-nk').innerHTML = ada.length ? '<span style="color:var(--pend)">Nomor ini sudah ada (' + ada.length + ' baris alat). Alat di bawah akan <b>ditambahkan</b> ke kontrak tersebut' + (h.nomor_adendum ? ' sebagai adendum' : '') + '.</span>' : '';
+          const lv = (h.lokasi_proyek || '').replace(/\s+/g, ' ').trim(), cocokL = lokH.find(l => l.toLowerCase() === lv.toLowerCase());
+          el.querySelector('#h-lok').innerHTML = !lv ? '' : cocokL ? (cocokL !== lv ? 'Akan memakai lokasi yang sudah ada: <b>' + esc(cocokL) + '</b>' : '✓ Lokasi dari riwayat') : '<span style="color:var(--pend)">Lokasi baru: akan ditambahkan ke Master Lokasi.</span>';
+          let total = 0, lengkap = 0;
+          const its = items();
+          its.forEach((it, i) => {
+            it.querySelector('.no').textContent = (i + 1) + (its.length > 1 ? ' dari ' + its.length : '');
+            it.querySelector('[data-hapus]').classList.toggle('hidden', its.length < 2);
+            const d = nilaiItem(it);
+            it.querySelector('[data-lbsat]').textContent = d.satuan.toLowerCase();
+            it.querySelector('[data-x="jenis_lain"]').classList.toggle('hidden', d.jenis_alat !== '__lain');
+            it.querySelector('[data-rp]').textContent = angkaBersih(d.harga_sewa_bulan) ? HE.rp(angkaBersih(d.harga_sewa_bulan)) : '';
+            it.querySelector('[data-jw]').textContent = d.periode_mulai && d.periode_selesai ? (HE.dn(d.periode_selesai) - HE.dn(d.periode_mulai) + 1) + ' hari' : '';
+            const hg = +angkaBersih(d.harga_sewa_bulan), q = +d.kuantiti;
+            if (hg && q && d.periode_mulai && d.periode_selesai >= d.periode_mulai) {
+              const v = HE.estimasi({ basis_prorata: h.basis_prorata }, d.periode_mulai, d.periode_selesai, q, hg) + +angkaBersih(d.biaya_mobilisasi) + +angkaBersih(d.biaya_demobilisasi);
+              it.querySelector('[data-est]').textContent = HE.rp(v); total += v; lengkap++;
+            } else it.querySelector('[data-est]').textContent = '-';
+          });
+          el.querySelector('#est-kb').textContent = lengkap ? HE.rp(total) : '-';
+          el.querySelector('#est-kb-ket').textContent = lengkap ? lengkap + ' dari ' + its.length + ' alat terhitung (basis ' + h.basis_prorata + ')' : 'Isi kuantiti, harga, dan periode tiap alat.';
+        };
+        f.addEventListener('input', upd); f.addEventListener('change', upd);
+        f.nomor_kontrak.addEventListener('change', () => {
+          // Lengkapi otomatis dari kontrak yang sudah ada (tanpa menimpa isian)
+          const a = kontrakAda(f.nomor_kontrak.value)[0];
+          if (!a) return;
+          if (!f.vendor.value) f.vendor.value = a.vendor;
+          if (!f.lokasi_proyek.value) f.lokasi_proyek.value = a.lokasi_proyek;
+          if (!f.tanggal_kontrak.value && a.tanggal_kontrak) f.tanggal_kontrak.value = a.tanggal_kontrak;
+          upd();
+        });
+        el.querySelector('#btn-tambah-alat').onclick = () => {
+          const last = items().pop(), d = last ? nilaiItem(last) : {};
+          list.insertAdjacentHTML('beforeend', itemHtml({ periode_mulai: d.periode_mulai, periode_selesai: d.periode_selesai, satuan: d.satuan }));
+          upd();
+          const baru = items().pop(); baru.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); baru.querySelector('[data-x="nama_alat"]').focus();
+        };
+        list.addEventListener('click', e => { const b = e.target.closest('[data-hapus]'); if (b && items().length > 1) { b.closest('.alat-item').remove(); upd(); } });
+        upd();
+      },
+      tombol: [{ l: 'Batal', v: null }, { l: ic('check', 's18') + ' Simpan', cls: 'p', aksi: async el => {
+        const f = el.querySelector('#f-kb');
+        for (const n of ['nomor_kontrak', 'vendor', 'lokasi_proyek']) if (!f[n].value.trim()) { HE.toast('Lengkapi ' + n.replace(/_/g, ' ') + '.', true); f[n].focus(); return false; }
+        const hdr = HE.formData(f);
+        if (hdr.tanggal_adendum && !hdr.nomor_adendum.trim()) { HE.toast('Tanggal adendum diisi tetapi nomor adendum kosong.', true); return false; }
+        const its = [...el.querySelectorAll('.alat-item')], out = [];
+        for (let i = 0; i < its.length; i++) {
+          const it = its[i], d = {};
+          it.querySelectorAll('[data-x]').forEach(x => { d[x.dataset.x] = x.value; });
+          const req = [...it.querySelectorAll('[required]')].find(x => !x.value.trim());
+          if (req) { it.scrollIntoView({ block: 'nearest' }); req.focus(); HE.toast('Alat ke-' + (i + 1) + ': lengkapi kolom bertanda *.', true); return false; }
+          if (d.periode_selesai < d.periode_mulai) { HE.toast('Alat ke-' + (i + 1) + ': tanggal selesai harus ≥ tanggal mulai.', true); return false; }
+          if (d.jenis_alat === '__lain') {
+            d.jenis_alat = d.jenis_lain.trim();
+            if (!d.jenis_alat || /,/.test(d.jenis_alat)) { HE.toast('Alat ke-' + (i + 1) + ': ketik jenis alat baru (tanpa koma).', true); return false; }
+          }
+          delete d.jenis_lain;
+          ['harga_sewa_bulan', 'biaya_mobilisasi', 'biaya_demobilisasi'].forEach(n => { d[n] = angkaBersih(d[n]) || (n === 'harga_sewa_bulan' ? '' : 0); });
+          out.push(d);
+        }
+        const j = await HE.tulis('kontrak.save', { kontrak: hdr, items: out });
+        return j.success ? true : false;
+      } }]
     });
   }
   function imporKontrak() {
     let rows = null;
     HE.modal({
       judul: 'Impor Awal Kontrak dari Excel/CSV', lebar: 1,
-      body: '<div class="note i">' + ic('info', 's18') + '<span>Baris pertama = judul kolom. Kolom dikenali otomatis: <b>Nomor Kontrak, Vendor, Nama Alat, Jenis Alat, Lokasi, Qty, Mulai, Selesai, Harga</b> (opsional: Adendum, Basis, Catatan). Tanggal boleh dd/mm/yyyy. Data yang sama (no. kontrak + alat + lokasi + tgl mulai) tidak digandakan.</span></div>' +
+      body: '<div class="note i">' + ic('info', 's18') + '<span>Baris pertama = judul kolom. Kolom dikenali otomatis: <b>Nomor Kontrak, Vendor, Nama Alat, Jenis Alat, Lokasi, Qty, Mulai, Selesai, Harga</b> (opsional: Adendum, Tanggal Kontrak, Tanggal Adendum, Satuan, Mobilisasi, Demobilisasi, Basis, Catatan). Tanggal boleh dd/mm/yyyy. Data yang sama (no. kontrak + alat + lokasi + tgl mulai) tidak digandakan.</span></div>' +
         '<div class="drop">' + ic('upload_file') + '<input type="file" id="f-imp" accept=".xlsx,.xls,.csv"></div><div id="imp-hasil"></div>',
       onOpen: el => {
         el.querySelector('#f-imp').onchange = async e => {

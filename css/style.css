@@ -235,3 +235,12 @@ details.acc ol,details.acc ul{margin:0 0 14px;padding-left:20px;line-height:22px
 }
 @media print{.sidebar,.topbar,.bnav,.band,.ph .acts{display:none!important}.card{box-shadow:none}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* Revisi 1.4 — form kontrak multi-alat */
+.alat-sec{margin:20px 0 16px;padding-top:16px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:12px}
+.alat-item{border:1px solid var(--line);border-radius:var(--r-md);padding:14px;background:var(--surface,#fff)}
+.alat-item+.alat-item{margin-top:12px}
+.alat-hd{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.alat-hd b:first-child{flex:1}
+.alat-hd [data-est]{font-weight:600;color:var(--primary)}
+.alat-sec>#btn-tambah-alat{align-self:flex-start}
+.legend .unit{font-weight:400;color:var(--muted,#64748B);font-size:12px;margin-left:4px}
