@@ -1,8 +1,8 @@
-/* HE-EWS Service Worker — app shell instan + aman untuk data API.
+/* TAPAK SR BENGKULU Service Worker — app shell instan + aman untuk data API.
  * Naikkan VERSI setiap rilis frontend agar pengguna mendapat versi baru. */
-const VERSI = 'heews-v1.4.0';
+const VERSI = 'heews-v1.5.0';
 const SHELL = ['./', './index.html', './css/style.css', './js/config.js', './js/app.js', './js/views.js', './js/ekspor.js',
-  './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './img/logo-wika.png', './img/logo-wika-gedung.png'];
+  './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './img/logo-kso.png', './img/tapak.svg', './icons/apple-180.png'];
 const CDN = /^https:\/\/(cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
 
 self.addEventListener('install', e => {

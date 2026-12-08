@@ -1,4 +1,4 @@
-/* HE-EWS — halaman (view). Semua data sudah disaring server sesuai peran; filter/cari/urut di browser (tanpa jaringan). */
+/* TAPAK SR BENGKULU — halaman (view). Semua data sudah disaring server sesuai peran; filter/cari/urut di browser (tanpa jaringan). */
 (function () {
   'use strict';
   const HE = window.HE, S = HE.S, esc = HE.esc, ic = HE.ic;
@@ -79,8 +79,15 @@
 
   /** Estimasi biaya di browser (rumus sama dengan server, untuk simulasi form). */
   HE.estimasi = function (k, mulai, akhir, qty, harga) {
-    const a = HE.dn(mulai), b = HE.dn(akhir);
+    let a = HE.dn(mulai), b = HE.dn(akhir);
     if (b < a) return 0;
+    if (HE.jam(k)) {
+      // Sewa per jam: kuantiti × jam × tarif, disebar merata di jendela kontrak; tidak bertambah setelah tanggal selesai.
+      const km = HE.dn(k.periode_mulai), ke = HE.dn(k.periode_selesai);
+      a = Math.max(a, km); b = Math.min(b, ke);
+      if (b < a || !(ke >= km)) return 0;
+      return Math.round(qty * (+k.durasi_sewa || 0) * harga * (b - a + 1) / (ke - km + 1));
+    }
     if (k.basis_prorata === 'Hari Kalender Aktual') {
       let tot = 0;
       for (let d = a; d <= b; d++) { const dt = new Date(d * 864e5); tot += harga / new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, 0)).getUTCDate(); }
@@ -95,7 +102,8 @@
   // ============================================================
   V.login = () => '<div class="login"><div class="card">' +
     HE.logo('masuk') +
-    '<h1>Masuk HE-EWS</h1><p class="muted" style="margin:0 0 20px">Monitoring & peringatan dini sewa alat berat. Kode masuk dikirim ke Gmail Anda.</p>' +
+    '<div class="app-id masuk">' + HE.mark(48) + '<div><h1>TAPAK <span>SR BENGKULU</span></h1><p class="muted">Telusur Alat Proyek &amp; Kinerja</p></div></div>' +
+    '<p class="muted" style="margin:0 0 20px">Monitoring &amp; peringatan dini sewa alat proyek. Kode masuk dikirim ke Gmail Anda.</p>' +
     '<form id="f-email" class="f" style="gap:12px"><div class="f"><label for="in-email">Email Gmail terdaftar</label>' +
     '<input id="in-email" class="in" type="email" inputmode="email" autocomplete="email" required placeholder="nama@gmail.com" value="' + esc(localStorage.getItem('heews_email') || '') + '"></div>' +
     '<button class="btn p lg" type="submit">' + ic('mail', 's18') + ' Kirim kode masuk</button></form>' +
@@ -268,14 +276,16 @@
   }
   function daftarH5(list) {
     if (!list.length) return '<div class="empty">' + ic('verified_user') + 'Tidak ada kontrak dalam masa H-5. Semua aman.</div>';
-    const est = k => HE.estimasi(k, HE.sd(HE.dn(k.periode_selesai) + 1), tambahBulan(k.periode_selesai), k.kuantiti, k.harga_sewa_bulan);
+    // Sewa per jam tidak bertambah otomatis per bulan → estimasi +1 bulan tidak berlaku
+    const est = k => HE.jam(k) ? null : HE.estimasi(k, HE.sd(HE.dn(k.periode_selesai) + 1), tambahBulan(k.periode_selesai), k.kuantiti, k.harga_sewa_bulan);
+    const estT = (k, pendek) => est(k) === null ? '<span class="muted">per jam</span>' : (pendek ? HE.rpS(est(k)) + '/bln' : HE.rp(est(k)));
     return '<div class="tw desk"><table class="t"><thead><tr><th>Alat & Kontrak</th><th>Lokasi Proyek</th><th style="min-width:150px">Status & Batas</th><th class="r">Est. +1 Bulan</th><th class="r">Keputusan</th></tr></thead><tbody>' +
       list.map(k => '<tr><td><span class="b1">' + esc(k.nama_alat) + ' (' + esc(HE.qty(k)) + ')</span><span class="mono muted">' + esc(k.nomor_kontrak) + ' · ' + esc(k.vendor) + '</span></td>' +
         '<td>' + esc(k.lokasi_proyek) + '</td><td><div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start">' + HE.badge(k.status_ews, k) + '<span class="sm muted num">' + HE.tgl(k.periode_selesai) + '</span></div></td>' +
-        '<td class="r"><span class="b1 num">' + HE.rp(est(k)) + '</span><span class="sm muted num">' + HE.rpS(k.harga_sewa_bulan) + ' / unit / bln</span></td>' +
+        '<td class="r"><span class="b1 num">' + estT(k) + '</span><span class="sm muted num">' + HE.rpS(k.harga_sewa_bulan) + ' / ' + esc(HE.sat(k).toLowerCase()) + ' / ' + HE.perDur(k) + '</span></td>' +
         '<td class="r"><div class="acts-c">' + aksiH5(k) + '</div></td></tr>').join('') + '</tbody></table></div>' +
       '<div class="mcards">' + list.map(k => '<article class="mc"><div class="top"><div style="min-width:0"><h3>' + esc(k.nama_alat) + ' (' + esc(HE.qty(k)) + ')</h3><p class="mono muted" style="margin:0">' + esc(k.nomor_kontrak) + '</p></div>' + HE.badge(k.status_ews, k) + '</div>' +
-        '<div class="row sm" style="justify-content:space-between"><span>' + esc(k.lokasi_proyek) + ' · ' + HE.tgl(k.periode_selesai) + '</span><b class="num">' + HE.rpS(est(k)) + '/bln</b></div>' +
+        '<div class="row sm" style="justify-content:space-between"><span>' + esc(k.lokasi_proyek) + ' · ' + HE.tgl(k.periode_selesai) + '</span><b class="num">' + estT(k, 1) + '</b></div>' +
         '<div class="two">' + aksiH5(k, true) + '</div></article>').join('') + '</div>';
   }
   function pasangH5() { }
@@ -312,7 +322,7 @@
       '<div><p class="lbl muted sm" style="margin:0">Jenis & Nama Alat</p><b>' + esc(k.nama_alat) + ' (' + esc(HE.qty(k)) + ')</b><div class="mono muted">' + esc(k.id_sistem) + '</div></div>' +
       '<div><p class="muted sm" style="margin:0">Nomor Kontrak & Vendor</p><div class="mono">' + esc(k.nomor_kontrak) + '</div><div class="sm muted">' + esc(k.vendor) + '</div></div>' +
       '<div><p class="muted sm" style="margin:0">Lokasi Proyek</p><b>' + esc(k.lokasi_proyek) + '</b><div class="sm muted">Periode: ' + HE.tgl(k.periode_mulai) + ' – ' + HE.tgl(k.periode_selesai) + '</div></div>' +
-      '<div><p class="muted sm" style="margin:0">Tarif Sewa Saat Ini</p><b class="num">' + HE.rp(k.harga_sewa_bulan) + '</b><div class="sm muted">per unit / bulan (Basis ' + esc(k.basis_prorata) + ')</div></div></div></section>' +
+      '<div><p class="muted sm" style="margin:0">Tarif Sewa Saat Ini</p><b class="num">' + HE.rp(k.harga_sewa_bulan) + '</b><div class="sm muted">' + (HE.jam(k) ? 'per ' + esc(HE.sat(k).toLowerCase()) + ' / jam · kontrak ' + HE.durTeks(k) : 'per ' + esc(HE.sat(k).toLowerCase()) + ' / bulan (Basis ' + esc(k.basis_prorata) + ')') + '</div></div></div></section>' +
       (blok ? '<div class="note w">' + ic('warning', 's18') + esc(blok) + '</div>' :
       '<section class="card"><p class="sm" style="margin:0 0 8px;font-weight:500">Pilih Tindakan Keputusan</p>' +
       '<div class="seg" role="tablist"><button type="button" data-m="Lanjutkan" class="' + (mode === 'Lanjutkan' ? 'on' : '') + '">' + ic('update') + 'Lanjutkan Sewa</button>' +
@@ -322,7 +332,8 @@
         ? '<div class="fg"><div class="f"><label>Tanggal Selesai Baru</label><input class="in" type="date" name="tanggal_selesai_baru" min="' + HE.sd(HE.dn(k.periode_selesai) + 1) + '" value="' + tambahBulan(k.periode_selesai) + '" required></div>' +
           '<div class="f"><label>Kuantiti yang Dilanjutkan (maks. ' + k.kuantiti + ')</label><select class="in" name="kuantiti_terdampak">' + qOpt + '</select></div>' +
           '<div class="f"><label>Nomor Adendum (opsional)</label><input class="in mono" name="nomor_adendum" placeholder="ADD/045-01/XII/2026"></div>' +
-          '<div class="f"><label>Konfirmasi / Ubah Tarif per Bulan (IDR)</label><input class="in num" name="harga_baru" inputmode="numeric" value="' + k.harga_sewa_bulan + '"><span class="hint">Tarif baru berlaku mulai ' + HE.tgl(HE.sd(HE.dn(k.periode_selesai) + 1)) + '.</span></div>' +
+          (HE.jam(k) ? '<div class="f"><label>Tambahan Jam per ' + esc(HE.sat(k).toLowerCase()) + ' *</label><input class="in num" type="number" min="1" step="any" name="durasi_tambahan" required placeholder="mis. 100"><span class="hint">Jam sewa tambahan untuk periode perpanjangan.</span></div>' : '') +
+          '<div class="f"><label>Konfirmasi / Ubah Tarif per ' + (HE.jam(k) ? 'Jam' : 'Bulan') + ' (IDR)</label><input class="in num" name="harga_baru" inputmode="numeric" value="' + k.harga_sewa_bulan + '"><span class="hint">Tarif baru berlaku mulai ' + HE.tgl(HE.sd(HE.dn(k.periode_selesai) + 1)) + '.</span></div>' +
           '<div class="f full"><label>Catatan Lapangan</label><textarea class="in" rows="3" name="catatan" placeholder="Alasan perpanjangan atau rencana pekerjaan…"></textarea></div></div>' +
           '<div class="estim"><div><b style="font-size:13px;color:var(--text)">Estimasi Biaya Perpanjangan</b><div class="sm muted" id="est-ket"></div></div><b class="num" id="est">-</b></div>'
         : '<div class="fg"><div class="f"><label>Tanggal Off-hire (hari terakhir dikenai biaya)</label><input class="in" type="date" name="tanggal_offhire" min="' + k.periode_mulai + '" value="' + (k.periode_selesai < S.boot.today ? S.boot.today : k.periode_selesai) + '" required></div>' +
@@ -345,6 +356,12 @@
           const mulai = HE.sd(HE.dn(k.periode_selesai) + 1), akhir = d.tanggal_selesai_baru || mulai;
           const h = Number(String(d.harga_baru).replace(/\D/g, '')) || k.harga_sewa_bulan;
           const hari = HE.dn(akhir) - HE.dn(mulai) + 1;
+          if (HE.jam(k)) {
+            const j = +d.durasi_tambahan || 0;
+            document.getElementById('est').textContent = HE.rp(Math.round(+d.kuantiti_terdampak * j * h));
+            document.getElementById('est-ket').textContent = d.kuantiti_terdampak + ' ' + HE.sat(k) + ' × ' + j + ' jam × ' + HE.rpS(h) + '/jam, ' + HE.tgl(mulai) + ' – ' + HE.tgl(akhir);
+            return;
+          }
           document.getElementById('est').textContent = HE.rp(HE.estimasi(k, mulai, akhir, +d.kuantiti_terdampak, h));
           document.getElementById('est-ket').textContent = d.kuantiti_terdampak + ' ' + HE.sat(k) + ' × ' + Math.max(0, hari) + ' hari (' + HE.tgl(mulai) + ' – ' + HE.tgl(akhir) + ') × ' + HE.rpS(h) + '/bln, basis ' + k.basis_prorata;
         };
@@ -390,12 +407,12 @@
         { k: 'nama_alat', l: 'Alat & Kuantiti', v: k => '<span class="b1">' + esc(k.nama_alat) + '</span><span class="sm muted">' + esc(k.jenis_alat) + ' · ' + esc(HE.qty(k)) + '</span>' },
         { k: 'lokasi_proyek', l: 'Lokasi Proyek', v: k => esc(k.lokasi_proyek) },
         { k: 'periode_selesai', l: 'Periode Sewa', v: k => '<span class="b1 num" style="font-weight:400">' + HE.tgl(k.periode_mulai) + ' – ' + HE.tgl(k.periode_selesai) + '</span><span class="sm muted">' + (k.tanggal_offhire ? 'Off-hire: ' + HE.tgl(k.tanggal_offhire) : k.jangka_waktu + ' hari · Basis ' + esc(k.basis_prorata)) + '</span>' },
-        { k: 'harga_sewa_bulan', l: 'Tarif / Satuan / Bln', r: 1, v: k => '<b class="num">' + HE.rp(k.harga_sewa_bulan) + '</b><span class="sm muted" style="display:block">per ' + esc(HE.sat(k).toLowerCase()) + (k.biaya_mobilisasi || k.biaya_demobilisasi ? ' · mob/demob ' + HE.rpS((k.biaya_mobilisasi || 0) + (k.biaya_demobilisasi || 0)) : '') + '</span>' },
+        { k: 'harga_sewa_bulan', l: 'Tarif / Satuan / Durasi', r: 1, v: k => '<b class="num">' + HE.rp(k.harga_sewa_bulan) + '</b><span class="sm muted" style="display:block">per ' + esc(HE.sat(k).toLowerCase()) + ' / ' + HE.perDur(k) + (HE.jam(k) ? ' · ' + HE.durTeks(k) : '') + (k.biaya_mobilisasi || k.biaya_demobilisasi ? ' · mob/demob ' + HE.rpS((k.biaya_mobilisasi || 0) + (k.biaya_demobilisasi || 0)) : '') + '</span>' },
         { k: 'sisa_hari', l: 'Status EWS', w: 150, v: k => HE.badge(k.status_ews, k) },
         { l: 'Aksi', r: 1, v: k => '<div class="acts-c">' + aksiKontrak(k) + '</div>' }
       ],
       kartu: k => '<article class="mc"><div class="top"><div style="min-width:0"><span class="mono" style="color:var(--primary)">' + esc(k.id_sistem) + '</span><h3>' + esc(k.nama_alat) + ' (' + esc(HE.qty(k)) + ')</h3><p class="mono muted" style="margin:0">' + esc(k.nomor_kontrak) + '</p></div>' + HE.badge(k.status_ews, k) + '</div>' +
-        '<div class="row sm" style="justify-content:space-between;border-top:1px solid var(--line);padding-top:6px"><span>' + esc(k.lokasi_proyek) + '</span><b class="num">' + HE.rpS(k.harga_sewa_bulan) + '/bln</b></div><div class="acts-c" style="justify-content:flex-start">' + aksiKontrak(k, 1) + '</div></article>',
+        '<div class="row sm" style="justify-content:space-between;border-top:1px solid var(--line);padding-top:6px"><span>' + esc(k.lokasi_proyek) + '</span><b class="num">' + HE.rpS(k.harga_sewa_bulan) + '/' + HE.perDur(k) + '</b></div><div class="acts-c" style="justify-content:flex-start">' + aksiKontrak(k, 1) + '</div></article>',
       klik: e => {
         const b = e.target.closest('[data-k]'); if (!b) return;
         const k = HE.idx()[b.dataset.id];
@@ -434,6 +451,30 @@
   /** Riwayat lokasi: Master Lokasi + lokasi yang pernah dipakai kontrak (Revisi 1). */
   const riwayatLokasi = () => [...new Set((S.boot.lokasi || []).map(l => l.nama).concat(S.boot.kontrak.map(k => k.lokasi_proyek)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
   const angkaBersih = v => String(v == null ? '' : v).replace(/\D/g, '');
+  // ---------- Revisi 1.5: durasi sewa (Bulan | Jam) ----------
+  /** Isian durasi + satuan. `at` = 'name' (form ubah) atau 'data-x' (daftar alat). */
+  const durasiHtml = (at, x) => '<div class="f"><label>Durasi Sewa <span class="muted" style="font-weight:400">(ketik manual)</span></label>' +
+    '<div style="display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:8px"><input class="in num" type="number" min="0" step="any" ' + at + '="durasi_sewa" placeholder="mis. 3 atau 200" value="' + esc(+x.durasi_sewa ? x.durasi_sewa : '') + '">' +
+    '<select class="in" ' + at + '="satuan_durasi" aria-label="Satuan durasi">' + opsi(['Bulan', 'Jam'], x.satuan_durasi || 'Bulan') + '</select></div><span class="hint" ' + (at === 'name' ? 'id="h-dur"' : 'data-hdur') + '></span></div>';
+  /** Tanggal selesai dari durasi bulan: bilangan bulat → bulan kalender (−1 hari); pecahan → ×30 hari. */
+  const akhirDariBulan = (mulai, n) => {
+    if (!mulai || !(n > 0)) return '';
+    if (Math.floor(n) === n) { const [y, m, d] = mulai.split('-').map(Number); const t = Date.UTC(y, m - 1 + n, 1), dim = new Date(Date.UTC(y, m + n, 0)).getUTCDate(); return HE.sd(Math.round(t / 864e5) + Math.min(d, dim) - 2); }
+    return HE.sd(HE.dn(mulai) + Math.round(n * 30) - 1);
+  };
+  /** Sinkron durasi ↔ tanggal & teks bantuan. get/set membaca/menulis isian; tgt = elemen yang baru diubah. */
+  function sinkronDurasi(get, set, tgt, hint, lbDur) {
+    const sat = get('satuan_durasi'), n = +get('durasi_sewa');
+    const nama = tgt && (tgt.name || (tgt.dataset && tgt.dataset.x));
+    if (sat === 'Bulan' && n > 0 && get('periode_mulai') && ['durasi_sewa', 'satuan_durasi', 'periode_mulai'].indexOf(nama) > -1) set('periode_selesai', akhirDariBulan(get('periode_mulai'), n));
+    if (lbDur) lbDur.textContent = sat === 'Jam' ? 'Jam' : 'Bulan';
+    const m = get('periode_mulai'), e = get('periode_selesai'), hari = m && e && e >= m ? HE.dn(e) - HE.dn(m) + 1 : 0;
+    if (hint) hint.innerHTML = sat === 'Jam'
+      ? (n > 0 ? '<b>' + n.toLocaleString('id-ID') + ' jam</b> per ' + esc(String(get('satuan') || 'unit').toLowerCase()) + (hari ? ' dalam ' + hari + ' hari (±' + (n / hari).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' jam/hari)' : '') + '. Biaya disebar merata per hari.' : '<span style="color:var(--pend)">Wajib diisi untuk sewa per jam.</span>')
+      : (n > 0 ? 'Tanggal selesai dihitung otomatis dari durasi (tetap bisa diubah).' : 'Opsional — isi untuk menghitung tanggal selesai.');
+  }
+  const kEst = (d, basis) => ({ basis_prorata: basis, satuan_durasi: d.satuan_durasi, durasi_sewa: +d.durasi_sewa || 0, periode_mulai: d.periode_mulai, periode_selesai: d.periode_selesai });
+
   function formKontrak(k) {
     const x = k || { basis_prorata: S.boot.settings.BASIS_PRORATA_DEFAULT || '30 Hari', kuantiti: 1, satuan: 'Unit' };
     const jl = jenisList();
@@ -451,7 +492,8 @@
       '<div class="f"><label>Lokasi Proyek * <span class="muted" style="font-weight:400">(ketik atau pilih)</span></label><input class="in" name="lokasi_proyek" required maxlength="80" list="dl-lokasi" autocomplete="off" placeholder="' + (lokH.length ? 'Pilih dari riwayat atau ketik lokasi baru' : 'Ketik nama lokasi, mis. SR Bengkulu') + '" value="' + esc(x.lokasi_proyek || '') + '">' +
         '<datalist id="dl-lokasi">' + lokH.map(l => '<option value="' + esc(l) + '">').join('') + '</datalist><span class="hint" id="h-lok"></span></div>' +
       '<div class="f"><label>Kuantiti *</label><div style="display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:8px"><input class="in num" type="number" min="1" step="1" name="kuantiti" required value="' + esc(x.kuantiti) + '"><select class="in" name="satuan" aria-label="Satuan">' + opsi(SATUAN, x.satuan || 'Unit') + '</select></div><span class="hint">Perancah/bekisting biasanya per <b>Set</b> atau <b>m²</b>.</span></div>' +
-      '<div class="f"><label>Harga Sewa per <span id="lb-sat">' + esc((x.satuan || 'Unit').toLowerCase()) + '</span> / Bulan (IDR) *</label><input class="in num" name="harga_sewa_bulan" inputmode="numeric" required value="' + esc(x.harga_sewa_bulan || '') + '"><span class="hint" id="h-rp"></span></div>' +
+      durasiHtml('name', x) +
+      '<div class="f"><label>Harga Sewa per <span id="lb-sat">' + esc((x.satuan || 'Unit').toLowerCase()) + '</span> / <span id="lb-dur">' + (x.satuan_durasi === 'Jam' ? 'Jam' : 'Bulan') + '</span> (IDR) *</label><input class="in num" name="harga_sewa_bulan" inputmode="numeric" required value="' + esc(x.harga_sewa_bulan || '') + '"><span class="hint" id="h-rp"></span></div>' +
       '<div class="f"><label>Periode Mulai *</label><input class="in" type="date" name="periode_mulai" required value="' + esc(x.periode_mulai || '') + '"></div>' +
       '<div class="f"><label>Periode Selesai *</label><input class="in" type="date" name="periode_selesai" required value="' + esc(x.periode_selesai || '') + '"><span class="hint" id="h-jw"></span></div>' +
       '<div class="full" style="border-top:1px solid var(--line);padding-top:12px"><b>Mobilisasi & Demobilisasi</b><p class="sub" style="margin:2px 0 0">Biaya sekali bayar untuk <b>seluruh baris ini</b> (bukan per bulan). Mobilisasi dibukukan pada tanggal mulai, demobilisasi pada tanggal off-hire/selesai. Kosongkan bila sudah termasuk harga sewa.</p></div>' +
@@ -464,7 +506,8 @@
       judul: k ? 'Ubah Kontrak ' + k.id_sistem : 'Tambah Kontrak Sewa', lebar: 1, body,
       onOpen: el => {
         const f = el.querySelector('#f-k');
-        const upd = () => {
+        const upd = (ev) => {
+          sinkronDurasi(n => f[n].value, (n, v) => { f[n].value = v; }, ev && ev.target, el.querySelector('#h-dur'), el.querySelector('#lb-dur'));
           const d = HE.formData(f);
           const rp = (id, v) => { el.querySelector(id).textContent = angkaBersih(v) ? HE.rp(angkaBersih(v)) : ''; };
           rp('#h-rp', d.harga_sewa_bulan); rp('#h-mob', d.biaya_mobilisasi); rp('#h-demob', d.biaya_demobilisasi);
@@ -476,9 +519,9 @@
           el.querySelector('#h-jw').textContent = d.periode_mulai && d.periode_selesai ? 'Jangka waktu: ' + (HE.dn(d.periode_selesai) - HE.dn(d.periode_mulai) + 1) + ' hari' : '';
           const h = +angkaBersih(d.harga_sewa_bulan), q = +d.kuantiti;
           if (h && q && d.periode_mulai && d.periode_selesai >= d.periode_mulai) {
-            const sewa = HE.estimasi({ basis_prorata: d.basis_prorata }, d.periode_mulai, d.periode_selesai, q, h), md = +angkaBersih(d.biaya_mobilisasi) + +angkaBersih(d.biaya_demobilisasi);
+            const sewa = HE.estimasi(kEst(d, d.basis_prorata), d.periode_mulai, d.periode_selesai, q, h), md = +angkaBersih(d.biaya_mobilisasi) + +angkaBersih(d.biaya_demobilisasi);
             el.querySelector('#est-k').textContent = HE.rp(sewa + md);
-            el.querySelector('#est-k-ket').textContent = 'Sewa ' + HE.rp(sewa) + (md ? ' + mob/demob ' + HE.rp(md) : '') + ' (basis ' + d.basis_prorata + ')';
+            el.querySelector('#est-k-ket').textContent = 'Sewa ' + HE.rp(sewa) + (md ? ' + mob/demob ' + HE.rp(md) : '') + (d.satuan_durasi === 'Jam' ? ' (' + q + ' × ' + (+d.durasi_sewa || 0) + ' jam × tarif)' : ' (basis ' + d.basis_prorata + ')');
           }
         };
         f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
@@ -487,6 +530,7 @@
         const f = el.querySelector('#f-k');
         if (!f.reportValidity()) return false;
         const d = HE.formData(f);
+        if (d.satuan_durasi === 'Jam' && !(+d.durasi_sewa > 0)) { HE.toast('Isi durasi sewa (jam).', true); f.durasi_sewa.focus(); return false; }
         if (d.jenis_alat === '__lain') {
           d.jenis_alat = d.jenis_lain.trim();
           if (!d.jenis_alat) { HE.toast('Ketik nama jenis alat baru.', true); f.jenis_lain.focus(); return false; }
@@ -512,7 +556,7 @@
     HE.modal({
       judul: k.id_sistem + ' · ' + k.nama_alat, lebar: 1,
       body: '<div class="g4" style="gap:12px">' + baris('Nomor Kontrak', '<span class="mono">' + esc(k.nomor_kontrak) + '</span>') + baris('Tgl Kontrak', k.tanggal_kontrak ? HE.tgl(k.tanggal_kontrak) : '-') + baris('Adendum', esc(k.nomor_adendum || '-') + (k.tanggal_adendum ? '<div class="sm muted">' + HE.tgl(k.tanggal_adendum) + '</div>' : '')) + baris('Vendor', esc(k.vendor)) + baris('Lokasi', esc(k.lokasi_proyek)) +
-        baris('Periode', HE.tgl(k.periode_mulai) + ' – ' + HE.tgl(k.periode_selesai)) + baris('Kuantiti', esc(HE.qty(k))) + baris('Tarif', HE.rp(k.harga_sewa_bulan) + '/' + esc(HE.sat(k).toLowerCase()) + '/bln') + baris('Mobilisasi', HE.rp(k.biaya_mobilisasi || 0)) + baris('Demobilisasi', HE.rp(k.biaya_demobilisasi || 0)) + baris('Status', HE.badge(k.status_ews, k)) + '</div>' +
+        baris('Periode', HE.tgl(k.periode_mulai) + ' – ' + HE.tgl(k.periode_selesai)) + baris('Kuantiti', esc(HE.qty(k))) + baris('Tarif', HE.rp(k.harga_sewa_bulan) + '/' + esc(HE.sat(k).toLowerCase()) + '/' + HE.perDur(k)) + baris('Durasi Sewa', HE.durTeks(k)) + baris('Mobilisasi', HE.rp(k.biaya_mobilisasi || 0)) + baris('Demobilisasi', HE.rp(k.biaya_demobilisasi || 0)) + baris('Status', HE.badge(k.status_ews, k)) + '</div>' +
         (k.catatan ? '<div class="note i">' + esc(k.catatan) + '</div>' : '') +
         '<h4 style="margin:8px 0 0">Baris terkait (pemecahan)</h4><div class="tw"><table class="t"><tr><th>ID</th><th>Qty</th><th>Periode</th><th>Status</th></tr>' +
         kel.map(x => '<tr><td class="mono">' + esc(x.id_sistem) + '</td><td>' + x.kuantiti + '</td><td class="num">' + HE.tgl(x.periode_mulai) + ' – ' + HE.tgl(x.tanggal_offhire || x.periode_selesai) + '</td><td>' + HE.badge(x.status_ews, x) + '</td></tr>').join('') + '</table></div>' +
@@ -541,7 +585,8 @@
         '<div class="f"><label>Jenis Alat *</label><select class="in" data-x="jenis_alat">' + opsi(jl, it.jenis_alat || '') + '<option value="__lain">+ Jenis lain (ketik sendiri)…</option></select>' +
           '<input class="in hidden" data-x="jenis_lain" maxlength="60" placeholder="Ketik jenis alat baru" style="margin-top:6px"></div>' +
         '<div class="f"><label>Kuantiti *</label><div style="display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:8px"><input class="in num" type="number" min="1" step="1" data-x="kuantiti" required value="' + esc(it.kuantiti || 1) + '"><select class="in" data-x="satuan" aria-label="Satuan">' + opsi(SATUAN, it.satuan || 'Unit') + '</select></div></div>' +
-        '<div class="f"><label>Harga Sewa per <span data-lbsat>' + esc((it.satuan || 'Unit').toLowerCase()) + '</span> / Bulan (IDR) *</label><input class="in num" data-x="harga_sewa_bulan" inputmode="numeric" required value="' + esc(it.harga_sewa_bulan || '') + '"><span class="hint" data-rp></span></div>' +
+        durasiHtml('data-x', it) +
+        '<div class="f"><label>Harga Sewa per <span data-lbsat>' + esc((it.satuan || 'Unit').toLowerCase()) + '</span> / <span data-lbdur>Bulan</span> (IDR) *</label><input class="in num" data-x="harga_sewa_bulan" inputmode="numeric" required value="' + esc(it.harga_sewa_bulan || '') + '"><span class="hint" data-rp></span></div>' +
         '<div class="f"><label>Periode Mulai *</label><input class="in" type="date" data-x="periode_mulai" required value="' + esc(it.periode_mulai || '') + '"></div>' +
         '<div class="f"><label>Periode Selesai *</label><input class="in" type="date" data-x="periode_selesai" required value="' + esc(it.periode_selesai || '') + '"><span class="hint" data-jw></span></div>' +
         '<div class="f"><label>Biaya Mobilisasi (IDR)</label><input class="in num" data-x="biaya_mobilisasi" inputmode="numeric" placeholder="0" value="' + esc(it.biaya_mobilisasi || '') + '"></div>' +
@@ -568,7 +613,7 @@
         const f = el.querySelector('#f-kb'), list = el.querySelector('#alat-list');
         const items = () => [...list.querySelectorAll('.alat-item')];
         const nilaiItem = it => { const o = {}; it.querySelectorAll('[data-x]').forEach(i => { o[i.dataset.x] = i.value; }); return o; };
-        const upd = () => {
+        const upd = (ev) => {
           const h = HE.formData(f);
           const ada = kontrakAda(h.nomor_kontrak);
           el.querySelector('#h-nk').innerHTML = ada.length ? '<span style="color:var(--pend)">Nomor ini sudah ada (' + ada.length + ' baris alat). Alat di bawah akan <b>ditambahkan</b> ke kontrak tersebut' + (h.nomor_adendum ? ' sebagai adendum' : '') + '.</span>' : '';
@@ -577,6 +622,8 @@
           let total = 0, lengkap = 0;
           const its = items();
           its.forEach((it, i) => {
+            const fx = n => it.querySelector('[data-x="' + n + '"]');
+            sinkronDurasi(n => fx(n).value, (n, v) => { fx(n).value = v; }, ev && it.contains(ev.target) ? ev.target : null, it.querySelector('[data-hdur]'), it.querySelector('[data-lbdur]'));
             it.querySelector('.no').textContent = (i + 1) + (its.length > 1 ? ' dari ' + its.length : '');
             it.querySelector('[data-hapus]').classList.toggle('hidden', its.length < 2);
             const d = nilaiItem(it);
@@ -586,7 +633,7 @@
             it.querySelector('[data-jw]').textContent = d.periode_mulai && d.periode_selesai ? (HE.dn(d.periode_selesai) - HE.dn(d.periode_mulai) + 1) + ' hari' : '';
             const hg = +angkaBersih(d.harga_sewa_bulan), q = +d.kuantiti;
             if (hg && q && d.periode_mulai && d.periode_selesai >= d.periode_mulai) {
-              const v = HE.estimasi({ basis_prorata: h.basis_prorata }, d.periode_mulai, d.periode_selesai, q, hg) + +angkaBersih(d.biaya_mobilisasi) + +angkaBersih(d.biaya_demobilisasi);
+              const v = HE.estimasi(kEst(d, h.basis_prorata), d.periode_mulai, d.periode_selesai, q, hg) + +angkaBersih(d.biaya_mobilisasi) + +angkaBersih(d.biaya_demobilisasi);
               it.querySelector('[data-est]').textContent = HE.rp(v); total += v; lengkap++;
             } else it.querySelector('[data-est]').textContent = '-';
           });
@@ -605,7 +652,7 @@
         });
         el.querySelector('#btn-tambah-alat').onclick = () => {
           const last = items().pop(), d = last ? nilaiItem(last) : {};
-          list.insertAdjacentHTML('beforeend', itemHtml({ periode_mulai: d.periode_mulai, periode_selesai: d.periode_selesai, satuan: d.satuan }));
+          list.insertAdjacentHTML('beforeend', itemHtml({ periode_mulai: d.periode_mulai, periode_selesai: d.periode_selesai, satuan: d.satuan, satuan_durasi: d.satuan_durasi, durasi_sewa: d.durasi_sewa }));
           upd();
           const baru = items().pop(); baru.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); baru.querySelector('[data-x="nama_alat"]').focus();
         };
@@ -624,6 +671,7 @@
           const req = [...it.querySelectorAll('[required]')].find(x => !x.value.trim());
           if (req) { it.scrollIntoView({ block: 'nearest' }); req.focus(); HE.toast('Alat ke-' + (i + 1) + ': lengkapi kolom bertanda *.', true); return false; }
           if (d.periode_selesai < d.periode_mulai) { HE.toast('Alat ke-' + (i + 1) + ': tanggal selesai harus ≥ tanggal mulai.', true); return false; }
+          if (d.satuan_durasi === 'Jam' && !(+d.durasi_sewa > 0)) { it.querySelector('[data-x=durasi_sewa]').focus(); HE.toast('Alat ke-' + (i + 1) + ': isi durasi sewa (jam).', true); return false; }
           if (d.jenis_alat === '__lain') {
             d.jenis_alat = d.jenis_lain.trim();
             if (!d.jenis_alat || /,/.test(d.jenis_alat)) { HE.toast('Alat ke-' + (i + 1) + ': ketik jenis alat baru (tanpa koma).', true); return false; }
@@ -641,7 +689,7 @@
     let rows = null;
     HE.modal({
       judul: 'Impor Awal Kontrak dari Excel/CSV', lebar: 1,
-      body: '<div class="note i">' + ic('info', 's18') + '<span>Baris pertama = judul kolom. Kolom dikenali otomatis: <b>Nomor Kontrak, Vendor, Nama Alat, Jenis Alat, Lokasi, Qty, Mulai, Selesai, Harga</b> (opsional: Adendum, Tanggal Kontrak, Tanggal Adendum, Satuan, Mobilisasi, Demobilisasi, Basis, Catatan). Tanggal boleh dd/mm/yyyy. Data yang sama (no. kontrak + alat + lokasi + tgl mulai) tidak digandakan.</span></div>' +
+      body: '<div class="note i">' + ic('info', 's18') + '<span>Baris pertama = judul kolom. Kolom dikenali otomatis: <b>Nomor Kontrak, Vendor, Nama Alat, Jenis Alat, Lokasi, Qty, Mulai, Selesai, Harga</b> (opsional: Adendum, Tanggal Kontrak, Tanggal Adendum, Satuan, Durasi, Satuan Durasi (Bulan/Jam — Jam: harga = per jam), Mobilisasi, Demobilisasi, Basis, Catatan). Tanggal boleh dd/mm/yyyy. Data yang sama (no. kontrak + alat + lokasi + tgl mulai) tidak digandakan.</span></div>' +
         '<div class="drop">' + ic('upload_file') + '<input type="file" id="f-imp" accept=".xlsx,.xls,.csv"></div><div id="imp-hasil"></div>',
       onOpen: el => {
         el.querySelector('#f-imp').onchange = async e => {
@@ -817,7 +865,7 @@
       const g = byL[l], st = g.reduce((a, r) => ({ r: a.r + (+r.biaya_realisasi || 0), p: a.p + (+r.biaya_prognosa || 0) }), { r: 0, p: 0 });
       body += '<tr class="grp"><td colspan="7">' + ic('location_on', 's18') + ' ' + esc(l) + '</td></tr>' +
         g.sort((a, b) => String(a.nomor_kontrak).localeCompare(b.nomor_kontrak)).map(r => '<tr><td><span class="mono">' + esc(r.id_sistem) + '</span><div class="sm"><b>' + esc(r.vendor || '-') + '</b></div><div class="sm muted mono">' + esc(r.nomor_kontrak) + '</div></td><td>' + esc(r.nama_alat) +
-          (r.jenis_baris === 'Penyesuaian' ? ' <span class="b b-menunggu">Penyesuaian ' + esc(r.periode_acuan) + '</span>' : '') + '<div class="sm muted">' + esc(r.jenis_alat) + '</div></td><td class="r num">' + r.kuantiti + ' <span class="sm muted">' + esc(r.satuan || '') + '</span>' + (+r.harga_sewa_bulan ? '<div class="sm muted">@ ' + HE.rpS(r.harga_sewa_bulan) + '/bln</div>' : '') + '</td><td class="r num">' + r.hari_realisasi +
+          (r.jenis_baris === 'Penyesuaian' ? ' <span class="b b-menunggu">Penyesuaian ' + esc(r.periode_acuan) + '</span>' : '') + '<div class="sm muted">' + esc(r.jenis_alat) + '</div></td><td class="r num">' + r.kuantiti + ' <span class="sm muted">' + esc(r.satuan || '') + '</span>' + (+r.harga_sewa_bulan ? '<div class="sm muted">@ ' + HE.rpS(r.harga_sewa_bulan) + '/' + HE.perDur(r) + '</div>' : '') + '</td><td class="r num">' + r.hari_realisasi +
           '</td><td class="r num">' + HE.rp(r.biaya_realisasi) + (+r.mobdemob_realisasi ? '<div class="sm muted">termasuk mob/demob ' + HE.rpS(r.mobdemob_realisasi) + '</div>' : '') + '</td><td class="r num">' + r.hari_prognosa + '</td><td class="r num">' + HE.rp(r.biaya_prognosa) + (+r.mobdemob_prognosa ? '<div class="sm muted">termasuk mob/demob ' + HE.rpS(r.mobdemob_prognosa) + '</div>' : '') + '</td></tr>').join('') +
         '<tr class="sub"><td colspan="4">Subtotal ' + esc(l) + '</td><td class="r num">' + HE.rp(st.r) + '</td><td></td><td class="r num">' + HE.rp(st.p) + '</td></tr>';
     });

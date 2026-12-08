@@ -1,7 +1,7 @@
 {
-  "name": "HE-EWS — Monitoring Sewa Alat Berat",
-  "short_name": "HE-EWS",
-  "description": "Early warning H-5, resume biaya cut-off 25, dan tagihan vendor alat berat.",
+  "name": "TAPAK SR BENGKULU — Telusur Alat Proyek & Kinerja",
+  "short_name": "TAPAK",
+  "description": "WIKA-WEGE-TMU KSO · SR Bengkulu — peringatan dini H-5, resume biaya cut-off 25, dan tagihan vendor alat proyek.",
   "id": "./",
   "start_url": "./index.html#/dashboard",
   "scope": "./",

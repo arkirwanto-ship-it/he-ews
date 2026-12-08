@@ -1,4 +1,4 @@
-/* HE-EWS — inti SPA: API client, store + cache lokal (SWR), router, shell, komponen UI. */
+/* TAPAK SR BENGKULU (d/h HE-EWS) — inti SPA: API client, store + cache lokal (SWR), router, shell, komponen UI. */
 (function () {
   'use strict';
   const HE = window.HE = {};
@@ -27,6 +27,10 @@
   HE.rentang = per => { const pv = HE.geserPer(per, -1); const [y, m] = per.split('-').map(Number); return { mulai: pv + '-26', akhir: per + '-25', pAkhir: per + '-' + new Date(Date.UTC(y, m, 0)).getUTCDate() }; };
   HE.sat = k => (k && k.satuan) || 'Unit';
   HE.qty = k => k.kuantiti + ' ' + HE.sat(k);
+  /** Revisi 1.5 — satuan durasi sewa: 'jam' atau 'bln' (default bulan). */
+  HE.jam = k => !!k && k.satuan_durasi === 'Jam';
+  HE.perDur = k => HE.jam(k) ? 'jam' : 'bln';
+  HE.durTeks = k => k && +k.durasi_sewa ? (+k.durasi_sewa).toLocaleString('id-ID') + ' ' + (HE.jam(k) ? 'jam' : 'bulan') : '-';
   /**
    * Rumus bersama (sama dengan server Biaya.gs) — dipakai kartu dashboard & laporan rekap.
    * akhirEfektif: off-hire > (Diperpanjang → selesai) > terbuka & lewat tempo → terus berjalan > selesai.
@@ -46,8 +50,11 @@
     return v;
   };
   /** Logo korporat (Revisi 1.3) di panel putih agar kontras di atas sidebar biru. */
-  HE.logo = (kls) => '<span class="logos ' + (kls || '') + '"><img src="./img/logo-wika.png" alt="WIKA" width="177" height="120">' +
-    '<i aria-hidden="true"></i><img src="./img/logo-wika-gedung.png" alt="WIKA Gedung" width="480" height="86"></span>';
+  HE.APP = 'TAPAK'; HE.APP_SUB = 'SR BENGKULU'; HE.APP_KEPANJANGAN = 'Telusur Alat Proyek & Kinerja';
+  // Logo perusahaan (KSO). Tanpa keterangan di bilah atas HP agar tetap terbaca.
+  HE.logo = (kls) => '<span class="logos ' + (kls || '') + '"><img src="./img/logo-kso.png" alt="WIKA · WEGE · TMU" width="666" height="120">' +
+    (kls === 'top' ? '' : '<small class="kso">WIKA-WEGE-TMU KSO</small>') + '</span>';
+  HE.mark = (px) => '<img class="mark" src="./img/tapak.svg" alt="" width="' + (px || 36) + '" height="' + (px || 36) + '">';
   HE.inisial = n => String(n || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
   const STAT = {
     'Aktif': 'aktif', 'Peringatan': 'peringatan', 'Kritis': 'kritis', 'Lewat Tempo': 'lewat', 'Menunggu Validasi': 'menunggu',
@@ -234,10 +241,10 @@
     const lok = HE.isADM() ? u.lokasi.join(', ') : 'Semua Lokasi';
     return '<div class="app">' +
       '<header class="topbar"><div class="brand" style="padding:0">' +
-      HE.logo('top') + '<div><b style="font-size:14px">HE-EWS</b><small>Sewa Alat Berat</small></div></div>' +
+      HE.mark(32) + '<div><b style="font-size:14px">TAPAK</b><small>SR BENGKULU</small></div>' + HE.logo('top') + '</div>' +
       '<button class="iconbtn" id="btn-menu" aria-label="Buka menu navigasi" style="width:44px;height:44px">' + HE.ic('menu') + '</button></header>' +
       '<div class="drawer-bg" id="drawer-bg"></div>' +
-      '<aside class="sidebar" id="sidebar" data-tour="nav"><div><div class="brand col">' + HE.logo() + '<div><b>HE-EWS</b><small>Sewa Alat Berat · Monitoring &amp; EWS</small></div></div>' +
+      '<aside class="sidebar" id="sidebar" data-tour="nav"><div><div class="brand col">' + HE.logo() + '<div class="app-id">' + HE.mark(40) + '<div><b>TAPAK</b><small>SR BENGKULU</small><small class="kep">Telusur Alat Proyek &amp; Kinerja</small></div></div></div>' +
       '<nav class="nav" aria-label="Navigasi Utama">' + nav + '</nav></div>' +
       '<div class="me"><div class="av">' + esc(HE.inisial(u.nama)) + '</div><div style="min-width:0"><p class="n">' + esc(u.nama) + '</p><p class="r">' + esc(u.peran + ' · ' + lok) + '</p></div></div></aside>' +
       '<main class="main"><div class="band"></div><div class="wrap">' +
@@ -416,9 +423,9 @@
   HE.pasang = async function () {
     if (S.installPrompt) { S.installPrompt.prompt(); const r = await S.installPrompt.userChoice; if (r.outcome === 'accepted') HE.toast('Aplikasi dipasang di layar utama.'); S.installPrompt = null; return; }
     const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-    HE.modal({ judul: 'Pasang HE-EWS di HP', body: ios
+    HE.modal({ judul: 'Pasang TAPAK di HP', body: ios
       ? '<ol style="margin:0;padding-left:20px;line-height:24px"><li>Buka halaman ini di <b>Safari</b>.</li><li>Ketuk tombol <b>Bagikan</b> (kotak dengan panah ke atas).</li><li>Pilih <b>Tambahkan ke Layar Utama</b>.</li></ol>'
-      : '<ol style="margin:0;padding-left:20px;line-height:24px"><li>Buka halaman ini di <b>Chrome</b>.</li><li>Ketuk menu <b>⋮</b> di kanan atas.</li><li>Pilih <b>Instal aplikasi</b> / <b>Tambahkan ke layar utama</b>.</li></ol><p class="muted sm">Jika sudah terpasang, buka dari ikon HE-EWS di layar utama.</p>',
+      : '<ol style="margin:0;padding-left:20px;line-height:24px"><li>Buka halaman ini di <b>Chrome</b>.</li><li>Ketuk menu <b>⋮</b> di kanan atas.</li><li>Pilih <b>Instal aplikasi</b> / <b>Tambahkan ke layar utama</b>.</li></ol><p class="muted sm">Jika sudah terpasang, buka dari ikon TAPAK di layar utama.</p>',
       tombol: [{ l: 'Mengerti', cls: 'p', v: 1 }] });
   };
   HE.terpasang = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- TAPAK — huruf T: palang atas = rantai crawler alat berat, batang = jejak tapak yang ditelusuri ke titik target -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1D4ED8"/><stop offset="1" stop-color="#0A3BC4"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- rantai crawler (palang T) -->
+  <rect x="86" y="100" width="340" height="112" rx="56" fill="#fff"/>
+  <rect x="112" y="126" width="288" height="60" rx="30" fill="#0A3BC4"/>
+  <circle cx="142" cy="156" r="20" fill="#fff"/>
+  <circle cx="214" cy="156" r="14" fill="#fff"/>
+  <circle cx="298" cy="156" r="14" fill="#fff"/>
+  <circle cx="370" cy="156" r="20" fill="#fff"/>
+  <!-- batang T: jejak tapak -->
+  <rect x="226" y="236" width="60" height="34" rx="8" fill="#fff"/>
+  <rect x="226" y="286" width="60" height="34" rx="8" fill="#fff"/>
+  <rect x="226" y="336" width="60" height="34" rx="8" fill="#fff" opacity=".95"/>
+  <!-- titik target (kinerja/telusur) -->
+  <circle cx="256" cy="414" r="30" fill="#F59E0B"/>
+  <circle cx="256" cy="414" r="12" fill="#fff"/>
+</svg>
